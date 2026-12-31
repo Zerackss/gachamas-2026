@@ -1,0 +1,53 @@
+/*
+  Everything you are likely to change lives in this file.
+  Edit, save, refresh the page.
+*/
+window.GAME_CONFIG = {
+
+  /* ---- How the winning gift is chosen ----
+     "random" : drawn using the `rate` of each gift below
+     "fixed"  : always lands on `fixedGift` (the animation looks the same) */
+  mode: "random",
+  fixedGift: 1,            // 1 = first gift in the list, 2 = second, ...
+
+  /* ---- The gifts (2 to 10) ----
+     image  : the exact picture shown while cycling and on the final card
+     name   : optional, shown on the final card. Use "" to hide it
+     rarity : 3 (blue), 4 (purple) or 5 (gold). Only affects colour and stars
+     rate   : chance of winning. Rates are relative, so they do not need to
+              total 100. 0 = appears in the animation but can never win */
+  gifts: [
+    { image: "assets/gifts/gift1.png", name: "", rarity: 5, rate: 50 },
+    { image: "assets/gifts/gift2.webp", name: "", rarity: 5, rate: 50 },
+    { image: "assets/gifts/gift3.webp", name: "", rarity: 4, rate: 0 },
+    { image: "assets/gifts/gift4.webp", name: "", rarity: 3, rate: 0 },
+    { image: "assets/gifts/gift5.webp", name: "", rarity: 3, rate: 0 },
+  ],
+
+  /* ---- The gacha animation ---- */
+  reelSeconds: 8,          // total length, from first image to landing
+
+  /* ---- Pictures on the walls ----
+     Put files in assets/walls/ and write the path here. The frame resizes to
+     fit the picture. "" keeps the numbered placeholder, null hides the frame.
+     To light a picture up, write { image: "path", glow: true } instead.
+     Animated GIF and WebP files play by themselves. If a picture is see-through,
+     add background: "#cfe6f2" to choose the colour behind it. */
+  walls: {
+    north1: "assets/walls/portrait1.png",            // left of the TV
+    north2: "assets/walls/portrait2.webp",   // between the TV and the tree
+    west1:  "assets/walls/fox.svg",            // beside the glass door
+    east1:  { image: "assets/walls/strawberry.svg", glow: true },   // beside the bookshelf
+    south1: null,   // between the desk and the inside door
+    south2: "assets/walls/portrait6.webp",
+    south3: "assets/walls/portrait7.webp",
+  },
+
+  /* ---- Left (upright) monitor on the desk ----
+     Shown in the messages area. "" uses the made-up chat. */
+  leftMonitor: "assets/desk/left-monitor.webp",
+
+  /* ---- Tree topper ----
+     "" uses the built-in chibi. A path to a transparent PNG replaces it. */
+  topperImage: "",
+};

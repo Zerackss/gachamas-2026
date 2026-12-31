@@ -1,0 +1,52 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0f14; color: #fff6e6; color-scheme: dark; }
+body { font: 600 17px/1.35 ui-rounded, "Nunito", "Avenir Next", "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+[hidden] { display: none !important; }
+#view, #fx, #shade { position: fixed; inset: 0; width: 100%; height: 100%; }
+#view { touch-action: none; outline: none; cursor: grab; }
+#view.point { cursor: pointer; }
+#view:active { cursor: grabbing; }
+#fx, #shade, #reel { pointer-events: none; }
+#shade { opacity: 0; transition: opacity .9s; background: radial-gradient(ellipse at 50% 58%, transparent 32%, rgba(14, 6, 20, .82) 100%); }
+[data-state=unwrap] #shade { opacity: .75; }
+[data-state=reel] #shade, [data-state=result] #shade { opacity: 1; }
+
+#hint { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 20px; width: max-content; max-width: calc(100vw - 32px); text-align: center; text-wrap: balance; border-radius: 22px; background: rgba(38, 16, 24, .78); transition: opacity .5s; pointer-events: none; }
+#hint.gone { opacity: 0; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#action { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 14px 28px; white-space: nowrap; border-radius: 30px; background: #f2c75a; color: #46210f; font-size: 19px; box-shadow: 0 4px 0 #b8832a; }
+#action:hover { background: #ffd978; }
+#action:active { translate: 0 3px; box-shadow: 0 1px 0 #b8832a; }
+#mute { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: rgba(38, 16, 24, .7); }
+#mute .off, #mute[aria-pressed=true] .on { display: none; }
+#mute[aria-pressed=true] .off { display: inline; }
+
+/* The gacha reel. --tier is the rarity colour of the picture on show. */
+#reel { --tier: #f2c75a; --size: min(44vh, 76vw); position: fixed; left: 50%; top: 35%; width: var(--size); height: var(--size); translate: -50% -50%; animation: rise .7s cubic-bezier(.2, 1.2, .4, 1); }
+@keyframes rise { from { transform: translateY(70%) scale(.1); opacity: 0; } }
+#card { position: absolute; inset: 0; border-radius: 7%; background: #241a3d; border: 6px solid var(--tier); box-shadow: 0 0 44px -4px var(--tier), 0 14px 34px rgba(0, 0, 0, .5); }
+#pics { position: absolute; inset: 0; overflow: hidden; border-radius: 5%; }
+#pics img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+#pics img.show { visibility: visible; }
+#label { position: absolute; left: 50%; top: calc(100% + 14px); translate: -50% 0; width: max-content; max-width: 92vw; padding: 8px 26px 10px; border-radius: 24px; text-align: center; background: rgba(30, 14, 34, .86); opacity: 0; }
+#reel.landed #label { opacity: 1; transition: opacity .3s .25s; }
+#name:empty { display: none; }
+#name { font-size: clamp(22px, 4vh, 34px); line-height: 1.15; opacity: 0; transition: opacity .5s .5s; }
+#stars { display: flex; justify-content: center; gap: 5px; height: 34px; }
+#stars svg { width: 32px; height: 32px; fill: #ffd95e; stroke: #a8690f; stroke-width: 1.2; animation: star .45s both cubic-bezier(.2, 1.7, .4, 1); }
+@keyframes star { from { transform: scale(0) rotate(-90deg); } }
+#rays { position: absolute; inset: -65%; opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--tier) 0 7deg, transparent 7deg 20deg); -webkit-mask: radial-gradient(closest-side, #000 25%, transparent); mask: radial-gradient(closest-side, #000 25%, transparent); }
+#reel.landed #card { animation: land .7s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes land { 0% { transform: scale(1); } 25% { transform: scale(.9); } 100% { transform: scale(1); } }
+#reel.landed #rays { opacity: .55; transition: opacity .6s; animation: spin 40s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+#reel.landed #name { opacity: 1; }
+
+#problem { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; background: #1a0f14; user-select: text; }
+#problem h1 { font-size: 24px; margin: 0 0 10px; }
+#problem ul { margin: 0; padding-left: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #reel, #reel.landed #card, #reel.landed #rays, #stars svg { animation: none; }
+}
