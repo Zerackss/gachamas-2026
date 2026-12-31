@@ -15,10 +15,13 @@ body { font: 600 17px/1.35 ui-rounded, "Nunito", "Avenir Next", "Segoe UI", syst
 #hint.gone { opacity: 0; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#action, #tell { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 14px 28px; white-space: nowrap; border-radius: 30px; background: #f2c75a; color: #46210f; font-size: 19px; box-shadow: 0 4px 0 #b8832a; }
-#tell { bottom: calc(22px + env(safe-area-inset-bottom)); }
-#action:hover, #tell:hover { background: #ffd978; }
-#action:active, #tell:active { translate: 0 3px; box-shadow: 0 1px 0 #b8832a; }
+#action, #leave { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 14px 28px; white-space: nowrap; border-radius: 30px; background: #f2c75a; color: #46210f; font-size: 19px; box-shadow: 0 4px 0 #b8832a; }
+[data-state=sit] #action { bottom: calc(22px + env(safe-area-inset-bottom)); }
+#leave { bottom: calc(22px + env(safe-area-inset-bottom)); animation: appear .5s; }
+@keyframes appear { from { opacity: 0; } }
+@media (max-height: 430px) { #leave { bottom: calc(10px + env(safe-area-inset-bottom)); padding-block: 9px; } }
+#action:hover, #leave:hover { background: #ffd978; }
+#action:active, #leave:active { translate: 0 3px; box-shadow: 0 1px 0 #b8832a; }
 #mute { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: rgba(38, 16, 24, .7); }
 #mute .off, #mute[aria-pressed=true] .on { display: none; }
 #mute[aria-pressed=true] .off { display: inline; }
@@ -43,6 +46,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #reel.landed #rays { opacity: .55; transition: opacity .6s; animation: spin 40s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 #reel.landed #name { opacity: 1; }
+
+/* Leaving the draw: the card shrinks back towards the box, where its 3D copy takes over. */
+[data-state=leave] #reel { opacity: 0; transform: translateY(30%) scale(.4); transition: transform .6s ease-in, opacity .5s; }
 
 #problem { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; background: #1a0f14; user-select: text; }
 #problem h1 { font-size: 24px; margin: 0 0 10px; }

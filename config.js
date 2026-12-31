@@ -13,16 +13,25 @@ window.GAME_CONFIG = {
   /* ---- The gifts (2 to 10) ----
      image  : the exact picture shown while cycling and on the final card
      name   : optional, shown on the final card. Use "" to hide it
-     rarity : 3 (blue), 4 (purple) or 5 (gold). Only affects colour and stars
+     rarity : 3 (blue), 4 (purple) or 5 (gold). Sets colour and stars, and who can win at 89 pity
      rate   : chance of winning. Rates are relative, so they do not need to
-              total 100. 0 = appears in the animation but can never win */
+              total 100. 0 = appears in the animation but cannot win (see Pity) */
   gifts: [
-    { image: "assets/gifts/gift1.png", name: "OLED monitor", rarity: 5, rate: 50 },
-    { image: "assets/gifts/gift2.webp", name: "Firefly 2: Superbreak Boogaloo", rarity: 5, rate: 50 },
-    { image: "assets/gifts/gift3.webp", name: "", rarity: 4, rate: 0 },
-    { image: "assets/gifts/gift4.webp", name: "", rarity: 3, rate: 0 },
-    { image: "assets/gifts/gift5.webp", name: "", rarity: 3, rate: 0 },
+    { image: "assets/gifts/gift1.png", name: "OLED monitor", rarity: 5, rate: 20 },
+    { image: "assets/gifts/gift2.webp", name: "Firefly 2: Superbreak Boogaloo", rarity: 5, rate: 20 },
+    { image: "assets/gifts/gift3.webp", name: "", rarity: 4, rate: 20 },
+    { image: "assets/gifts/gift4.webp", name: "", rarity: 3, rate: 20 },
+    { image: "assets/gifts/gift5.webp", name: "", rarity: 3, rate: 20 },
   ],
+
+  /* ---- Pity (only used when mode is "random") ----
+     The number printed on the lid. At 89 the draw ignores the rates above and
+     gives every 5 star gift the same chance, even one with rate 0.
+     startingPity : 0 to 89. What the first draw in a browser starts at
+     countPity    : true  = goes up by 1 after each draw, and from 89 back to 0
+                    false = always stays at startingPity */
+  startingPity: 89,
+  countPity: true,
 
   /* ---- The gacha animation ---- */
   reelSeconds: 8,          // total length, from first image to landing

@@ -4,6 +4,7 @@
   const ROOM = { x: 5, z: 4, h: 3.4 };                 // half width, half depth, height
   const TREE = { x: 3.45, z: -2.5 };
   const DOOR = { z0: -2.7, z1: 0.3, h: 2.45 };          // opening in the west wall
+  const LAND = { x0: -11.6, x1: -5.1, z0: -12.6, z1: 19 };   // where you can walk outside. The ground really ends at x1 and z1
 
   // ---------- small helpers ----------
   const mats = {};
@@ -101,13 +102,31 @@
     const X = ROOM.x, mid = (DOOR.z0 + DOOR.z1) / 2, wide = DOOR.z1 - DOOR.z0;
     const white = mat("#f3ead9");
     const f = 0.09;
-    for (const z of [DOOR.z0 + f / 2, DOOR.z1 - f / 2, mid - 0.05, mid + 0.05])
-      box(scene, 0.12, DOOR.h, f, white, -X - 0.06, DOOR.h / 2, z, false);
-    for (const y of [0.06, DOOR.h - 0.05]) box(scene, 0.12, 0.12, wide, white, -X - 0.06, y, mid, false);
-    box(scene, 0.06, 0.34, 0.04, mat("#c9a24b"), -X + 0.03, 1.1, mid + 0.12, false);
-    const glass = add(scene, new T.PlaneGeometry(wide, DOOR.h),
-      new T.MeshBasicMaterial({ color: "#a9c8ff", transparent: true, opacity: 0.07, depthWrite: false }), -X - 0.06, DOOR.h / 2, mid, false);
-    glass.rotation.y = Math.PI / 2;
+    for (const z of [DOOR.z0 + f / 2, DOOR.z1 - f / 2]) box(scene, 0.12, DOOR.h, f, white, -X - 0.06, DOOR.h / 2, z, false);
+    box(scene, 0.12, 0.12, wide, white, -X - 0.06, DOOR.h - 0.05, mid, false);
+    box(scene, 0.22, 0.03, wide, mat("#7d5239"), -X - 0.1, 0.0, mid, false);
+    // Two glass leaves, hinged at the sides. They swing out into the yard.
+    const pane = new T.MeshBasicMaterial({ color: "#a9c8ff", transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide });
+    const leafW = wide / 2 - f, leafH = DOOR.h - 0.12, doors = new T.Group(); scene.add(doors); doors.userData.live = true;
+    const leaves = [-1, 1].map(s => {                    // s: which side the hinge is on
+      const l = new T.Group(); doors.add(l); l.position.set(-X - 0.06, 0, mid + s * leafW);
+      for (const z of [f / 2, leafW - f / 2]) box(l, 0.09, leafH, f, white, 0, leafH / 2 + 0.01, -s * z, false);
+      for (const y of [0.075, leafH - 0.05]) box(l, 0.09, 0.12, leafW, white, 0, y, -s * leafW / 2, false);
+      for (const x of [-0.07, 0.07]) box(l, 0.05, 0.34, 0.035, mat("#c9a24b"), x, 1.1, -s * (leafW - 0.05), false);
+      add(l, new T.PlaneGeometry(leafW, leafH), pane, 0, leafH / 2, -s * leafW / 2, false).rotation.y = Math.PI / 2;
+      return bake(l);
+    });
+    let isOpen = false, swing = 0;
+    const door = {
+      group: doors, spot: new T.Vector3(-X - 0.06, 1.1, mid),
+      get open() { return isOpen; },
+      get passable() { return isOpen && swing > 0.55; },
+      toggle() { isOpen = !isOpen; },
+      update(dt) {
+        swing = Math.max(0, Math.min(1, swing + (isOpen ? dt : -dt) / 1.1));
+        leaves.forEach((l, i) => { l.rotation.y = (i ? 1 : -1) * T.MathUtils.smootherstep(swing, 0, 1) * 2.5; });
+      },
+    };
 
     // Curtains and rail.
     const rail = cyl(scene, 0.025, 0.025, wide + 1.2, mat("#c9a24b"), -X + 0.12, DOOR.h + 0.14, mid);
@@ -163,6 +182,8 @@
     for (let i = 0; i < 26; i++) box(yard, 0.06, 0.85, 0.3, snow("#7685b4"), -12, 0.32, -13 + i * 0.75, false);
     box(yard, 0.05, 0.08, 20, snow("#8c9ac6"), -11.95, 0.5, -3.5, false);
 
+    const sign = gravitySign(yard, snow);
+
     snowman(yard, snow, -8.0, -2.9, 1.0, "#c23f4c", "tophat");
     snowman(yard, snow, -9.6, -4.9, 1.25, "#3f8f7a", "beanie");
     snowman(yard, snow, -7.6, -0.6, 0.72, "#e0a03c", "beanie");
@@ -177,14 +198,33 @@
     const flakes = new T.Points(geo, new T.PointsMaterial({ map: glowTex, color: "#fff", size: 0.085, transparent: true, depthWrite: false }));
     flakes.frustumCulled = false;
     scene.add(flakes);
-    return (t, dt) => {
+    return { door, sign, update(t, dt) {
+      door.update(dt);
       for (let i = 0; i < N; i++) {
         pos[i * 3 + 1] -= vel[i] * dt;
         pos[i * 3 + 2] += Math.sin(t * 0.7 + i) * 0.12 * dt;
         if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 6;
       }
       geo.attributes.position.needsUpdate = true;
-    };
+    } };
+  }
+
+  function gravitySign(yard, snow) {
+    const g = new T.Group(); yard.add(g); g.position.set(-6.3, -0.08, 6.4); g.rotation.y = Math.PI - 0.12;   // faces the doors
+    const wood = mat("#6b4530", { emissive: "#3a2418" });
+    for (const s of [-1, 1]) box(g, 0.1, 1.75, 0.1, wood, s * 0.56, 0.85, -0.05, false);
+    box(g, 1.44, 1.16, 0.07, wood, 0, 1.14, 0.02, false);
+    add(g, new T.PlaneGeometry(1.36, 1.08), new T.MeshBasicMaterial({ map: canvasTex(680, 540, (c, w, h) => {
+      c.fillStyle = "#c99a66"; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? "#c2925d" : "#cfa270"; c.fillRect(0, i * h / 4, w, h / 4 - 5); }
+      c.fillStyle = "#3d2317"; c.font = "800 78px ui-rounded, 'Segoe UI', system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("Secret to Gravity", w / 2, 92, w - 50);
+      c.fillStyle = "#e0202c"; c.strokeStyle = "#8f0f1a"; c.lineWidth = 8; c.lineJoin = "round";
+      c.beginPath(); [[-44, 170], [44, 170], [44, 340], [118, 340], [0, 500], [-118, 340], [-44, 340]].forEach(([x, y]) => c.lineTo(w / 2 + x, y)); c.closePath(); c.fill(); c.stroke();
+    }) }), 0, 1.14, 0.06, false);
+    const cap = ball(g, 0.5, snow("#eef3ff"), 0, 1.74, 0, 10); cap.scale.set(1.5, 0.14, 0.2); cap.castShadow = false;
+    g.userData.live = true;
+    return { group: bake(g), spot: new T.Vector3(-6.3, 1.1, 6.4) };
   }
 
   function snowman(p, snow, x, z, s, scarf, hat) {
@@ -336,7 +376,7 @@
     cyl(bs, 0.08, 0.06, 0.14, cream, 0.62, 0.67, 0.02); ball(bs, 0.13, mat("#3c7a55"), 0.62, 0.82, 0.02, 7);
     add(bs, new T.TorusGeometry(0.1, 0.025, 6, 14), mat("#d6b25e"), 0.33, 0.745, 0.02); box(bs, 0.12, 0.03, 0.08, dark, 0.33, 0.62, 0.02);
     box(bs, 0.3, 0.2, 0.2, mat("#a56b46"), 0.55, 2.265, 0);
-    figures(bs);
+    const elf = figures(bs);
 
     // Sideboard on the north wall under frame 1, with a little village on top
     const sb = new T.Group(); scene.add(sb); sb.position.set(-3.6, 0, -3.72);
@@ -369,6 +409,7 @@
     const curve = new T.CatmullRomCurve3(pts);
     add(scene, new T.TubeGeometry(curve, 70, 0.055, 5), mat("#2f6447"), 0, 0, 0, false);
     curve.getPoints(26).forEach((p, i) => ball(scene, 0.035, mat(["#d6b25e", "#c23f4c", "#efe3cf"][i % 3]), p.x, p.y - 0.02, p.z + 0.06, 7).castShadow = false);
+    return elf;
   }
 
   // ---------- standing desk (lowered to sitting height) and gaming PC ----------
@@ -578,63 +619,16 @@
     return g;
   }
 
-  // ---------- shelf figures: three original characters ----------
+  // ---------- shelf figures: the elf mage and two original characters ----------
   function figures(bs) {
     const stand = (p, r, col) => { cyl(p, r, r * 1.05, 0.05, mat("#26222c"), 0, -0.025, 0, 28); cyl(p, r * 0.93, r * 0.93, 0.012, soft(col), 0, 0.003, 0, 28); };
 
     // Warm strips light the two display bays.
     for (const [x, y, w] of [[0.5, 2.108, 0.6], [0.41, 1.588, 0.74]]) box(bs, w, 0.012, 0.02, new T.MeshBasicMaterial({ color: "#ffe2ae" }), x, y, 0.13, false);
 
-    // --- 1. The lamplighter: moss-green side ponytail, mustard cape, lantern staff ---
-    {
-      const g = new T.Group(); bs.add(g); g.position.set(0.5, 1.657, 0.0); g.scale.setScalar(0.24); g.rotation.y = -0.12;
-      const hair = soft("#6f8d4a"), cape = soft("#d99a2b", T.DoubleSide), plum = soft("#5d3157"), boot = soft("#5a3a2a"), gold = soft("#e8c25a");
-      stand(g, 0.44, "#7b5a86");
-      for (const s of [-1, 1]) {
-        const x = s * 0.065, f = s < 0 ? 0.05 : 0;
-        taper(g, [[x, 0.82, 0], [x * 1.15, 0.45, 0.02 + f], [x * 1.16, 0.39, 0.019 + f * 0.92]], lerp(0.066, 0.05, 0.046), white);
-        taper(g, [[x * 1.17, 0.4, 0.018 + f * 0.9], [x * 1.22, 0.2, 0.004 + f * 0.6], [x * 1.25, 0.03, f * 0.4]], lerp(0.057, 0.052, 0.045), boot);
-        ball(g, 0.05, boot, x * 1.3, 0.035, 0.045 + f * 0.4, 10).scale.set(0.9, 0.7, 1.5);
-        const cuff = add(g, new T.TorusGeometry(0.054, 0.012, 6, 16), gold, x * 1.17, 0.395, 0.018 + f * 0.9); cuff.rotation.x = Math.PI / 2;
-      }
-      lathe(g, [[0.08, 0.94], [0.13, 0.86], [0.21, 0.72], [0.285, 0.55]], soft("#fbf1df", T.DoubleSide), 0.07);
-      lathe(g, [[0.075, 0.95], [0.125, 0.885], [0.19, 0.78], [0.235, 0.69]], soft("#5d3157", T.DoubleSide), 0.07);
-      const torso = lathe(g, [[0.082, 0.92], [0.088, 1.0], [0.112, 1.1], [0.108, 1.18], [0.05, 1.25], [0.038, 1.36]], plum); torso.scale.z = 0.82;
-      cyl(g, 0.04, 0.042, 0.1, skin, 0, 1.31, 0, 12);
-      const belt = add(g, new T.TorusGeometry(0.086, 0.014, 6, 20), boot, 0, 0.945, 0); belt.rotation.x = Math.PI / 2; box(g, 0.045, 0.04, 0.012, gold, 0, 0.945, 0.1);
-      lathe(g, [[0.055, 1.29], [0.135, 1.23], [0.19, 1.08], [0.29, 0.8], [0.385, 0.42]], cape, 0.09, 1.2, Math.PI * 2 - 2.4, 9);
-      const col = add(g, new T.TorusGeometry(0.066, 0.026, 7, 20), soft("#d99a2b"), 0, 1.272, 0); col.rotation.x = Math.PI / 2;
-      ball(g, 0.024, gold, 0, 1.262, 0.09, 8);
-      // Arms: one carries the staff, the other rests at the waist
-      taper(g, [[0.1, 1.19, 0.01], [0.19, 1.05, 0.1], [0.255, 1.1, 0.25]], lerp(0.036, 0.042, 0.052), white); ball(g, 0.034, skin, 0.262, 1.112, 0.275, 9);
-      taper(g, [[-0.1, 1.19, 0.01], [-0.165, 1.04, 0.03], [-0.06, 1.0, 0.17]], lerp(0.036, 0.042, 0.05), white); ball(g, 0.032, skin, -0.032, 0.997, 0.187, 9);
-      taper(g, [[0.265, 0.01, 0.28], [0.265, 0.8, 0.28], [0.265, 1.62, 0.28], [0.3, 1.7, 0.29], [0.36, 1.66, 0.3]], () => 0.012, boot, 30, 7);
-      cyl(g, 0.03, 0.05, 0.03, gold, 0.36, 1.6, 0.3, 8); cyl(g, 0.045, 0.045, 0.1, new T.MeshBasicMaterial({ color: "#ffe39a" }), 0.36, 1.535, 0.3, 8); cyl(g, 0.052, 0.045, 0.02, gold, 0.36, 1.478, 0.3, 8);
-      const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: "#ffbf5a", transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending }));
-      halo.position.set(0.36, 1.535, 0.3); halo.scale.setScalar(0.1); g.add(halo);
-
-      const h = new T.Group(); g.add(h); h.position.set(0, 1.475, 0.012); h.rotation.set(0.04, 0.1, 0.07);
-      head(h, 0.145, 0.3, c => {
-        for (const s of [-1, 1]) {
-          const x = 128 + s * 50;
-          blot(c, "#fff", x, 134, 23, 29);
-          const l = c.createLinearGradient(0, 108, 0, 164); l.addColorStop(0, "#4b2350"); l.addColorStop(1, "#c57bc0"); blot(c, l, x - s * 2, 136, 17, 27);
-          blot(c, "#2a1430", x - s * 2, 134, 8, 13); blot(c, "#fff", x - 7, 122, 6, 9); blot(c, "#f6d9f4", x + 5, 150, 4, 5);
-          stroke(c, "#33401f", 8, () => { c.moveTo(x - s * 22, 116); c.quadraticCurveTo(x, 96, x + s * 25, 116); c.lineTo(x + s * 31, 108); });
-          stroke(c, "#56703a", 5, () => { c.moveTo(x - s * 14, 80); c.quadraticCurveTo(x + s * 6, 71, x + s * 22, 80); });
-          blot(c, "rgba(240,120,110,.33)", 128 + s * 76, 172, 17, 8);
-        }
-        stroke(c, "#a3483f", 5, () => c.arc(128, 184, 14, 0.5, Math.PI - 0.5)); blot(c, "rgba(200,120,95,.7)", 128, 166, 3, 2.5);
-      });
-      ball(h, 0.158, hair, 0, 0.022, -0.024, 20);
-      [[-0.1, 0.55], [-0.05, 0.25], [0.005, -0.1], [0.06, -0.35], [0.108, -0.6]].forEach(([x, r], i) =>
-        taper(h, [[x * 0.45 + 0.02, 0.165, 0.045], [x * 0.95, 0.12, 0.128 - Math.abs(x) * 0.35], [x * 1.12 - r * 0.02, 0.045 - (i % 2) * 0.012, 0.15 - Math.abs(x) * 0.42]], lerp(0.028, 0.036, 0.022, 0.002), hair, 14));
-      for (const s of [-1, 1]) taper(h, [[s * 0.125, 0.07, 0.055], [s * 0.153, -0.04, 0.062], [s * 0.128, -0.17, 0.075]], lerp(0.03, 0.03, 0.002), hair, 14);
-      taper(h, [[-0.09, 0.0, -0.11], [-0.2, -0.07, -0.07], [-0.245, -0.22, 0.05], [-0.235, -0.4, 0.16], [-0.27, -0.56, 0.17], [-0.215, -0.69, 0.19]], lerp(0.045, 0.036, 0.066, 0.068, 0.05, 0.003), hair, 32, 10);
-      const tie = add(h, new T.TorusGeometry(0.04, 0.015, 6, 14), plum, -0.185, -0.055, -0.08); tie.rotation.set(0.6, 0.9, 0);
-      for (let i = 0; i < 6; i++) ball(h, 0.017, soft("#f08a3c"), 0.125 + Math.cos(i * 1.047) * 0.011, 0.085 + Math.sin(i * 1.047) * 0.024, 0.078 - Math.cos(i * 1.047) * 0.02, 7);
-      ball(h, 0.015, gold, 0.138, 0.085, 0.088, 7);
-    }
+    // --- 1. The elf mage from elf.js, casting out of the shelf ---
+    const elf = window.buildElf ? buildElf() : null;
+    if (elf) { bs.add(elf.root); elf.root.position.set(0.45, 1.633, 0.0); elf.root.scale.setScalar(0.41); elf.root.rotation.y = -1.55; }
 
     // Shared body for the two chibis
     const small = (x, ry, base, suit, shoe) => {
@@ -689,12 +683,14 @@
       const glass = add(h, new T.SphereGeometry(0.215, 24, 18), new T.MeshLambertMaterial({ color: "#cfe9ff", emissive: "#9fd0ff", emissiveIntensity: 0.3, transparent: true, opacity: 0.16, depthWrite: false }), 0, 0.02, 0, false); glass.renderOrder = 2;
       const shine = add(h, new T.TorusGeometry(0.185, 0.006, 5, 14, 0.75), new T.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.8 }), 0, 0.02, 0.105, false); shine.rotation.z = 1.95;
     }
+    return elf;
   }
 
   // ---------- office chair: grey mesh on a black frame ----------
   function officeChair(scene) {
-    const g = new T.Group(); scene.add(g);
-    g.position.set(2.72, 0, 2.76); g.rotation.y = -0.28;    // +z faces the desk
+    const REST = -0.28, chair = new T.Group(); scene.add(chair);
+    chair.position.set(2.72, 0, 2.76);
+    let g = new T.Group(); chair.add(g); g.rotation.y = REST;   // the part that swivels; +z faces the desk
     const black = mat("#19191e"), joint = mat("#2c2c34");
     const weave = canvasTex(128, 128, (c, w, h) => {
       c.fillStyle = "rgba(150,156,166,.62)"; c.fillRect(0, 0, w, h);
@@ -738,15 +734,24 @@
     }
     // Tilt unit, gas lift, five-star base and casters
     box(g, 0.2, 0.06, 0.24, joint, 0, 0.42, -0.02); rod([0.1, 0.41, 0.04], [0.24, 0.4, 0.05], 0.007, joint);
+    const top = g; g = new T.Group(); chair.add(g); g.rotation.y = REST;   // the part that stays put
     cyl(g, 0.022, 0.022, 0.2, mat("#8c9098"), 0, 0.32, 0, 10); cyl(g, 0.034, 0.04, 0.16, black, 0, 0.18, 0, 10);
     for (let i = 0; i < 5; i++) {
       const a = i / 5 * Math.PI * 2 + 0.3, c = Math.cos(a), n = Math.sin(a);
       rod([0, 0.125, 0], [c * 0.31, 0.078, n * 0.31], 0.02);
       for (const o of [-0.016, 0.016]) { const w = cyl(g, 0.032, 0.032, 0.02, joint, c * 0.31 - n * o, 0.032, n * 0.31 + c * o, 10); w.rotation.set(Math.PI / 2, -a, 0, "YXZ"); }
     }
+    bake(top); bake(g); chair.userData.live = true;
+    let goal = REST;
+    return {
+      group: chair, spot: new T.Vector3(2.72, 1.17, 2.76),    // where your eyes are when sitting
+      get moving() { return Math.abs(goal - top.rotation.y) > 0.002; },
+      face(angle = REST) { goal = top.rotation.y + Math.atan2(Math.sin(angle - top.rotation.y), Math.cos(angle - top.rotation.y)); },   // the short way round
+      update(dt) { top.rotation.y += (goal - top.rotation.y) * Math.min(1, dt * 7); },
+    };
   }
 
-  // ---------- cat tower with a sleeping cat on level 2 ----------
+  // ---------- cat tower with a sleeping cat on level 2, who can be petted ----------
   function catTower(scene) {
     const g = new T.Group(); scene.add(g); g.position.set(4.48, 0, 3.52);
     const plush = mat("#d9cbb6"), edge = mat("#b8a68c");
@@ -802,7 +807,7 @@
     const round = (u, a, b) => Math.sqrt(Math.max(0, Math.min(1, u / a, (1 - u) / b)));
     const body = limb(52, -232, u => 0.094, () => 0.076, u => 0.002 + (0.062 + Math.sin(u * Math.PI) * 0.024) * round(u, 0.13, 0.1),
       (u, y) => y > 0.072 && ((u > 0.05 && u < 0.36) || (u > 0.47 && u < 0.76)));
-    limb(30, 172, u => 0.165 - u * 0.012, () => 0.03, u => 0.001 + 0.023 * round(u, 0.05, 0.12), u => u < 0.78);          // tail
+    const tail = limb(30, 172, u => 0.165 - u * 0.012, () => 0.03, u => 0.001 + 0.023 * round(u, 0.05, 0.12), u => u < 0.78);
     for (const s of [0, 1]) limb(118 - s * 9, 74 - s * 6, () => 0.128 + s * 0.022, () => 0.028, u => 0.001 + 0.02 * round(u, 0.2, 0.2), () => false, 10);   // paws under the chin
 
     const head = new T.Group(); cat.add(head); head.position.set(-0.012, 0.098, 0.105); head.rotation.set(-0.3, 0.1, 0.24);
@@ -810,14 +815,77 @@
     const skull = add(head, paint(hg, (x, y, z) => y > 0.008 && Math.abs(x) > 0.013 - z * 0.03), fur); skull.scale.set(1.12, 0.9, 0.98);
     const cheek = add(head, paint(new T.SphereGeometry(0.03, 12, 9), () => false), fur, 0, -0.018, 0.048); cheek.scale.set(1.25, 0.75, 0.8);
     ball(head, 0.0065, mat("#e79a98"), 0, -0.006, 0.072, 7).scale.set(1.3, 0.8, 0.7);
-    const line = new T.MeshBasicMaterial({ color: "#3b3438" });
+    const line = new T.MeshBasicMaterial({ color: "#3b3438" }), iris = new T.MeshBasicMaterial({ color: "#4aa8f0" }), shine = new T.MeshBasicMaterial({ color: "#fff" });
+    const lids = [], eyes = [];
     for (const s of [-1, 1]) {
       const lid = add(head, new T.TorusGeometry(0.0125, 0.0026, 5, 12, Math.PI), line, s * 0.031, 0.011, 0.0565, false); lid.rotation.set(0, s * 0.5, Math.PI);
+      lid.userData.live = true; lids.push(lid);
+      const eye = new T.Group(); head.add(eye); eye.position.set(s * 0.031, 0.012, 0.0535); eye.rotation.y = s * 0.5; eye.visible = false; eye.userData.live = true; eyes.push(eye);
+      ball(eye, 0.0135, line, 0, 0, 0, 14).scale.z = 0.5; ball(eye, 0.0118, iris, 0, 0, 0.0022, 14).scale.z = 0.5;
+      ball(eye, 0.0072, line, 0, 0, 0.0052, 12).scale.set(0.8, 1.15, 0.5); ball(eye, 0.0026, shine, 0.003, 0.0045, 0.0088, 8);
       const ear = add(head, new T.ConeGeometry(0.026, 0.046, 4), mat("#8d939e"), s * 0.044, 0.062, -0.004); ear.rotation.set(-0.1, Math.PI / 4, -s * 0.32); ear.scale.z = 0.6;
       const inner = add(head, new T.ConeGeometry(0.015, 0.03, 3), mat("#eab0ab"), s * 0.043, 0.057, 0.008, false); inner.rotation.set(-0.1, 0, -s * 0.32); inner.scale.z = 0.35;
     }
     bake(head).userData.live = true; body.userData.live = true;
-    return t => { const b = Math.sin(t * 1.5); body.scale.y = 1 + b * 0.028; head.position.y = 0.098 + b * 0.0016; };   // slow breathing
+
+    // The hand that does the petting: a knitted mitten, only there while it is needed.
+    const hand = new T.Group(); cat.add(hand); hand.visible = false; hand.userData.live = true;
+    const wool = soft("#c23f4c"), knit = soft("#f4ead8");
+    ball(hand, 0.05, wool, 0, 0, 0, 16).scale.set(0.84, 0.5, 1.15);
+    ball(hand, 0.02, wool, -0.036, -0.002, 0.018, 10).scale.set(0.9, 0.8, 1.6);
+    taper(hand, [[0.004, 0.002, 0.035], [0.012, 0.012, 0.075]], lerp(0.034, 0.03), wool, 6, 14);
+    taper(hand, [[0.01, 0.01, 0.066], [0.02, 0.02, 0.1]], lerp(0.037, 0.039), knit, 4, 14);
+    taper(hand, [[0.018, 0.018, 0.094], [0.02, 0.06, 0.32], [0.0, 0.13, 0.7]], lerp(0.033, 0.037, 0.042), soft("#3f6f63"), 12, 14);
+    bake(hand); hand.scale.setScalar(1.25);
+
+    const heartMap = canvasTex(64, 64, c => { c.fillStyle = "#ff7d95"; c.beginPath(); c.moveTo(32, 56); c.bezierCurveTo(-8, 28, 10, 2, 32, 20); c.bezierCurveTo(54, 2, 72, 28, 32, 56); c.fill(); });
+    const hearts = Array.from({ length: 6 }, () => {
+      const h = new T.Sprite(new T.SpriteMaterial({ map: heartMap, transparent: true, depthWrite: false })); h.visible = false; cat.add(h); return h;
+    });
+
+    const LENGTH = 6.2, smooth = T.MathUtils.smoothstep, mix = T.MathUtils.lerp;
+    let clock = LENGTH;                                  // seconds since petting began
+    const pet = {
+      tower: g, LENGTH,
+      get time() { return clock; },
+      get petting() { return clock < LENGTH; },
+      start() { clock = 0; },
+      update(t, dt) {
+        clock = Math.min(LENGTH, clock + dt);
+        const k = clock, on = k < LENGTH, breath = Math.sin(t * 1.5);
+        // Every movement is added on top of the sleeping pose and scaled by `awake`, so at 0 the cat is exactly where it started.
+        const awake = on ? smooth(k, 0.4, 1.2) * (1 - smooth(k, 4.7, 5.8)) : 0;
+        const reach = on ? smooth(k, 0.3, 1.2) * (1 - smooth(k, 4.2, 4.9)) : 0;
+        const stroke = Math.max(0, Math.min(3, k - 1.2)), u = stroke % 1, push = smooth(u, 0, 0.7), back = smooth(u, 0.7, 1);   // three strokes, one a second
+        const along = push - back, lift = Math.sin(back * Math.PI), press = reach * (1 - lift) * Math.sin(Math.min(1, push + 0.25) * Math.PI);
+        const happy = k > 1.35 && k < 4.35;
+
+        body.scale.y = 1 + breath * 0.028 + press * 0.05;
+        head.position.set(-0.012 + awake * 0.004, 0.098 + breath * 0.0016 + awake * 0.036 + press * 0.007, 0.105 + awake * 0.004);
+        head.rotation.set(-0.3 - awake * 0.12 - press * 0.12, 0.1 - awake * 0.05, 0.24 - awake * (0.2 - Math.sin(k * 3.1) * 0.09));
+        tail.rotation.y = awake * Math.sin(k * 4) * 0.13;
+        const open = happy ? 0 : smooth(awake, 0.35, 0.95);
+        eyes.forEach(e => { e.visible = open > 0.12; e.scale.y = Math.max(0.12, open); });
+        lids.forEach(l => { l.visible = open <= 0.12; l.rotation.z = happy ? 0 : Math.PI; l.position.y = happy ? 0.007 : 0.011; });
+
+        hand.visible = reach > 0;
+        if (hand.visible) {
+          const away = 1 - reach;                        // slides over the head and down the back, then lifts to come round again
+          hand.position.set(mix(0.02, 0.05, along) + away * 0.45, mix(0.208, 0.19, along) + Math.sin(along * Math.PI) * 0.004 + lift * 0.045 + away * 0.14, mix(0.105, -0.05, along) + away * 0.08);
+          hand.rotation.set(0.1, 1.25 - along * 0.2, 0, "YXZ");
+        }
+        hearts.forEach((h, i) => {
+          const age = (k - 1.6 - i * 0.48) / 1.5;
+          h.visible = on && age > 0 && age < 1; if (!h.visible) return;
+          h.position.set([-0.09, 0.03, -0.14, -0.03, -0.1, 0.06][i] + Math.sin(age * 5 + i) * 0.014, 0.2 + age * 0.19, 0.06);
+          h.scale.setScalar(0.042 * smooth(age, 0, 0.2)); h.material.opacity = 1 - smooth(age, 0.55, 1);
+        });
+      },
+    };
+    cat.updateWorldMatrix(true, false);
+    pet.spot = cat.localToWorld(new T.Vector3(0, 0.1, 0.03));      // what to look at
+    pet.front = new T.Vector3(0, 0, 1).transformDirection(cat.matrixWorld);   // the way the cat faces
+    return pet;
   }
 
   function wreath(p, x, y, z, r) {
@@ -1026,10 +1094,10 @@
     const scene = new T.Scene();
     scene.background = new T.Color("#0b1030");
     const floor = shell(scene);
-    const snow = backyard(scene), fire = television(scene);
-    furniture(scene);
+    const yard = backyard(scene), { door, sign } = yard, fire = television(scene);
+    const elf = furniture(scene);
     const pc = desk(scene, cfg.leftMonitor), cat = catTower(scene);
-    officeChair(scene);
+    const chair = officeChair(scene);
     frames(scene, cfg.walls);
     const tr = tree(scene, cfg.topperImage);
     bake(scene);
@@ -1047,19 +1115,27 @@
     const obstacles = [                                  // x0, z0, x1, z1
       [-2.1, -4, 0.9, -3.4], [-2.0, 0.72, 0.8, 1.8], [-1.35, -1.25, 0.15, -0.45], [-3.85, 1.15, -2.65, 2.35],
       [-2.5, 1.85, -2.1, 2.25], [4.5, -0.25, 5, 1.55], [-4.7, -4, -2.5, -3.46], [1.4, 3.13, 3.8, 4], [2.38, 2.42, 3.06, 3.13], [4.12, 3.15, 5, 4], [-4.75, 3.0, -4.05, 3.7],
+      [-5.95, -3.9, -5, -2.7], [-5.95, 0.3, -5, 1.5],    // the open door leaves
+      [-8.35, -3.25, -7.65, -2.55], [-10.1, -5.4, -9.1, -4.4], [-7.85, -0.85, -7.35, -0.35], [-6.9, 6.3, -5.7, 6.5],   // snowmen and the sign
     ];
     const R = 0.28;
     let dim = 0;
     return {
-      scene, floor, tree: tr, TREE, ROOM,
-      blocked(x, z) {
-        if (Math.abs(x) > ROOM.x - 0.4 || Math.abs(z) > ROOM.z - 0.4) return true;
+      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, sign, picture,
+      offMap: (x, z) => (Math.abs(x) > ROOM.x + 0.2 || Math.abs(z) > ROOM.z + 0.2) && (x > LAND.x1 || z > LAND.z1),
+      // `loose`: walking by hand, which nothing stops at the end of the ground. Click-to-walk stays on it.
+      blocked(x, z, loose) {
+        const indoors = Math.abs(x) <= ROOM.x - 0.4 && Math.abs(z) <= ROOM.z - 0.4;
+        const doorway = door.passable && x < -ROOM.x + 0.5 && x > -6.3 && z > DOOR.z0 + 0.34 && z < DOOR.z1 - 0.34;
+        const house = Math.abs(x) < ROOM.x + 0.5 && Math.abs(z) < ROOM.z + 0.5;
+        const outside = !house && x > LAND.x0 && z > LAND.z0 && (loose || x < LAND.x1 - 0.3 && z < LAND.z1 - 0.3);
+        if (!indoors && !doorway && !outside) return true;
         if (Math.hypot(x - TREE.x, z - TREE.z) < 1.85) return true;
         return obstacles.some(o => x > o[0] - R && x < o[2] + R && z > o[1] - R && z < o[3] + R);
       },
       setDim(v) { dim = v; },                            // 0 = normal room, 1 = darkened for the reveal
       update(t, dt) {
-        snow(t, dt); fire(t, dt); pc(t); cat(t); moving.forEach(play => play(t));
+        yard.update(t, dt); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
         const k = 1 - dim * 0.72;
         hemi.intensity = 1.25 * k; key.intensity = 1.1 * k; lamp.intensity = 5 * k; treeLight.intensity = 4.5 * k;
         fireLight.intensity = (8.5 + Math.sin(t * 11) * 0.9 + Math.sin(t * 17.3) * 0.7) * k;

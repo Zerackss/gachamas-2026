@@ -36,7 +36,7 @@
     mesh(lid, new T.BoxGeometry(W + 0.05, 0.03, W + 0.05), goldMat, 0, 0.02, 0);
     const gem = mesh(lid, new T.OctahedronGeometry(0.13, 0), goldMat, 0, LID, 0); gem.scale.y = 0.2;
     const note = mesh(lid, new T.PlaneGeometry(0.42, 0.084), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(480, 96, (g, w, h) => {
-      g.fillStyle = "#ffe9b0"; g.font = "700 62px ui-rounded, 'Segoe UI', system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Pity 89 :)", w / 2, h / 2);
+      g.fillStyle = "#ffe9b0"; g.font = "700 62px ui-rounded, 'Segoe UI', system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(`Pity ${home.pity} :)`, w / 2, h / 2);
     }) }), 0, LID - 0.003, 0.26);                       // tiny print on the lid, seen once the paper is off
     note.rotation.x = -HALF; note.castShadow = false;
 
@@ -91,6 +91,7 @@
     });
     const beam = new T.Mesh(new T.CylinderGeometry(0.95, W * 0.5, 2.4, 24, 1, true),
       new T.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+    beam.raycast = () => {};                             // light should not catch clicks
     beam.position.y = bh + 1.2; beam.visible = false; root.add(beam);
     const light = new T.PointLight("#ffdf95", 0, 6); light.position.y = H + 0.35; root.add(light);
     const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: "#ffcf70", transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
@@ -102,6 +103,23 @@
     mesh(arrow, new T.ConeGeometry(0.14, 0.2, 20), red, 0, 0.1, 0).rotation.x = Math.PI;
     mesh(arrow, new T.CylinderGeometry(0.055, 0.055, 0.22, 16), red, 0, 0.31, 0);
     arrow.children.forEach(o => { o.castShadow = false; });
+
+    // ---- the drawn gift, floating over the open box ----
+    const card = new T.Group(); card.visible = false; root.add(card);
+    const CARD = 0.7, CARD_Y = 1.24;
+    const slab = (size, color, z) => {
+      const s = new T.Shape(), a = size / 2, r = size * 0.07;
+      s.moveTo(-a + r, -a); s.lineTo(a - r, -a); s.quadraticCurveTo(a, -a, a, -a + r); s.lineTo(a, a - r); s.quadraticCurveTo(a, a, a - r, a);
+      s.lineTo(-a + r, a); s.quadraticCurveTo(-a, a, -a, a - r); s.lineTo(-a, -a + r); s.quadraticCurveTo(-a, -a, -a + r, -a);
+      const o = new T.Mesh(new T.ShapeGeometry(s, 5), new T.MeshBasicMaterial({ color })); o.position.z = z; card.add(o); return o;
+    };
+    const rim = slab(CARD, "#ffc83d", 0); slab(CARD * 0.945, "#241a3d", 0.004);
+    let cardSize = 0, settled = false;
+    function setCard(tex) {                              // the whole picture, fitted inside the frame
+      const a = tex.image.width / tex.image.height, s = CARD * 0.9;
+      const o = new T.Mesh(new T.PlaneGeometry(a > 1 ? s : s * a, a > 1 ? s / a : s), new T.MeshBasicMaterial({ map: tex, transparent: true }));
+      o.position.z = 0.008; card.add(o);
+    }
 
     // ---- loose pieces ----
     const v = new T.Vector3();
@@ -145,6 +163,23 @@
       get moving() { return loose.length > 0 || !!anim || (wobble > 0 && !opened); },
       highlight(x) { glow = x; },
       hideArrow() { arrow.visible = false; },
+      // Get the drawn gift ready, then show it for good once the player goes back to exploring.
+      prepareGift(gift, color) {
+        rim.material.color.set(color);
+        room.picture(gift.image, setCard, () => {
+          console.warn(`Gift picture could not be shown in the room: ${gift.image}`);
+          setCard(canvasTex(512, 512, (g, w, h) => {
+            g.fillStyle = "#ffe9b0"; g.font = "700 52px ui-rounded, 'Segoe UI', system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(gift.name || "Your gift", w / 2, h / 2, w - 40);
+          }));
+        });
+      },
+      keepOpen() {
+        settled = true; card.visible = true;
+        inside.material = new T.MeshBasicMaterial({ map: canvasTex(64, 64, g => {     // softer light, so it reads as an open box up close
+          const r = g.createRadialGradient(32, 32, 4, 32, 32, 42); r.addColorStop(0, "#fff0b8"); r.addColorStop(0.5, "#e0a03c"); r.addColorStop(1, "#4a2a30");
+          g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+        }) });
+      },
       turn(dx) { root.rotation.y += dx; yawTo = null; },
       faceTo(yaw) { yawTo = nearest(yaw, root.rotation.y); },
 
@@ -175,7 +210,7 @@
         return null;
       },
 
-      update(t, dt) {
+      update(t, dt, eye) {
         arrow.position.y = PH + 0.36 + Math.sin(t * 1.6) * 0.05;
         if (yawTo !== null) root.rotation.y += (yawTo - root.rotation.y) * Math.min(1, dt * 6);
         if (anim) {                                      // the bow comes undone
@@ -188,9 +223,14 @@
           wobble += dt;
           lid.position.y = bh + 0.035 + Math.abs(Math.sin(wobble * 9)) * 0.02; lid.rotation.z = Math.sin(wobble * 13) * 0.025; lid.rotation.x = Math.cos(wobble * 11) * 0.02;
         }
-        const lightTo = opened ? 9 : wobble ? 3 : 0;
+        const lightTo = settled ? 3.5 : opened ? 9 : wobble ? 3 : 0;
         light.intensity += (lightTo - light.intensity) * Math.min(1, dt * 5);
-        beam.material.opacity += ((opened ? 0.5 + Math.sin(t * 3) * 0.07 : 0) - beam.material.opacity) * Math.min(1, dt * 3);
+        beam.material.opacity += ((opened ? (settled ? 0.1 : 0.5) + Math.sin(t * 3) * (settled ? 0.02 : 0.07) : 0) - beam.material.opacity) * Math.min(1, dt * 3);
+        if (settled) {                                   // rises out of the box, then always faces the player
+          cardSize += (1 - cardSize) * Math.min(1, dt * 4);
+          card.scale.setScalar(Math.max(0.001, cardSize)); card.position.y = bh + (CARD_Y - bh) * cardSize + Math.sin(t * 1.4) * 0.025;
+          card.rotation.y = Math.atan2(eye.x - root.position.x, eye.z - root.position.z) - root.rotation.y;
+        }
         halo.material.opacity = glow * (0.34 + Math.sin(t * 3.2) * 0.14);
 
         for (let i = loose.length - 1; i >= 0; i--) {
