@@ -18,6 +18,7 @@ Refreshing the page starts over.
 | Pet the cat | Walk up to it, then click, or E | Tap |
 | Sit in the office chair | Walk up to it, then click, or E. Move or E to stand up | Tap |
 | Open the glass doors and go outside | Walk up to them, then click, or E | Tap |
+| Poke the elf mage | Stand right in front of her, then click, or E | Tap |
 | Turn the present | Drag | Drag |
 | Mute | M, or the button | The button |
 

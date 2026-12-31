@@ -17,6 +17,11 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #action, #leave { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 14px 28px; white-space: nowrap; border-radius: 30px; background: #f2c75a; color: #46210f; font-size: 19px; box-shadow: 0 4px 0 #b8832a; }
 [data-state=sit] #action { bottom: calc(22px + env(safe-area-inset-bottom)); }
+/* A warning: red, with a yellow triangle in front of the words. */
+#action.danger { background: #d3202c; color: #fff; box-shadow: 0 4px 0 #7f0f18; }
+#action.danger:hover { background: #ea3641; }
+#action.danger:active { box-shadow: 0 1px 0 #7f0f18; }
+#action.danger::before { content: ""; display: inline-block; width: 1.35em; height: 1.35em; margin: -.3em .5em -.3em -.2em; background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3 22.500 21h-21z' fill='%23ffd23f' stroke='%23ffd23f' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 9.500v5.500M12 18v.1' stroke='%23381014' stroke-width='2.400' stroke-linecap='round'/%3E%3C/svg%3E"); }
 #leave { bottom: calc(22px + env(safe-area-inset-bottom)); animation: appear .5s; }
 @keyframes appear { from { opacity: 0; } }
 @media (max-height: 430px) { #leave { bottom: calc(10px + env(safe-area-inset-bottom)); padding-block: 9px; } }

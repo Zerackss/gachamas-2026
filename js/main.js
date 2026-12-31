@@ -41,7 +41,7 @@
     present.baseYaw = Math.atan2(TOCAM.x, TOCAM.z);
 
     let state = "room", drawn = false;                    // drawn: the present has been opened
-    const setState = s => { state = s; document.body.dataset.state = s; };
+    const setState = s => { state = s; document.body.dataset.state = s; if (s !== "room") $("action").classList.remove("danger"); };
     let hintTimer;
     function hint(text, secs) {
       clearTimeout(hintTimer); $("hint").textContent = text; $("hint").classList.toggle("gone", !text);
@@ -106,14 +106,17 @@
       x: room.sign.spot.x, z: room.sign.spot.z, range: 2.2, pitch: -0.2, stand: { x: -6.4, z: 4.9 },
       use: () => { me.vy = 3.4; me.y = 0.001; Sound.play("jump"); fall(Math.max(2.4, (room.LAND.x1 + 0.5 - me.x) / 0.6), 0); },
     };
-    // Not a button either: the little elf mage on the shelf. She works from anywhere in the room.
-    const ELF = { x: 4.78, z: 0.65, range: 99, use: () => annoy() };
+    // The little elf mage on the shelf. The first poke needs you right in front of her. While she is angry the second one reaches much further.
+    const ELF = {
+      x: 4.78, z: 1.1, pitch: 0.36, stand: { x: 4.1, z: 1.1 }, use: () => annoy(),
+      get range() { return anger > 0 ? 3.5 : 1.1; }, get label() { return anger > 0 ? "Poke again" : "Poke"; }, get danger() { return anger > 0; },
+    };
     const yawTo = p => Math.atan2(-(p.x - me.x), -(p.z - me.z));
     const inDoorway = () => me.x < -4.6 && me.x > -6.3;
     const reach = o => (o !== PRESENT || !drawn) && (o !== DOOR || !door.open || !inDoorway()) && Math.hypot(me.x - o.x, me.z - o.z) < o.range;
     const facingIt = o => Math.cos(yawTo(o) - me.yaw);
     // What can be used from here, or undefined. Between two things, it is the one you are looking at.
-    const near = () => [PRESENT, CAT, CHAIR, DOOR].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
+    const near = () => [PRESENT, CAT, CHAIR, DOOR, ...(room.elf ? [ELF] : [])].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
     const view = (pos, quat) => {                        // where the camera is when standing at `me`
       pos.set(me.x, 1.55 + me.y + (calm ? 0 : Math.sin(me.bob * 7.4) * 0.018), me.z); quat.setFromEuler(new T.Euler(me.pitch, me.yaw, 0, "YXZ"));
     };
@@ -159,6 +162,7 @@
       const what = near();
       present.highlight(drawn ? 0 : what === PRESENT ? 1 : 0.55);
       if (what && $("action").textContent !== what.label) $("action").textContent = what.label;
+      $("action").classList.toggle("danger", !!what?.danger);
       if ($("action").hidden === !!what) {
         $("action").hidden = !what;
         if (what) hint("", 0);
@@ -353,11 +357,13 @@
     // Circlerest asks to be closed when Esc is pressed twice.
     addEventListener("message", e => { if (frame && e.source === frame.contentWindow && e.data === "circlerest:leave") logOff(); });
 
-    // ---------- the elf: click her once and she notices, click again before she calms down and that is that ----------
+    // ---------- the elf: poke her once and she notices, poke her again before she calms down and that is that ----------
     const CALM = 6.5, died = document.createElement("div");
     let anger = 0, glare = 0, beat = 0, deadFor = 0;     // anger: seconds until she lets it go
     died.id = "died"; died.innerHTML = "<p>YOU DIED</p>"; $("hint").before(died);
     function annoy() {
+      canvas.focus();                                    // so Space jumps, and does not press the button again
+      if (anger > CALM - 0.4) return;                    // a double click is one poke
       if (anger > 0) return die();
       anger = CALM; beat = 0; path = []; facing = null; hint("She noticed you.", 0);
     }
