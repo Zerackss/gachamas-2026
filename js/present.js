@@ -75,13 +75,21 @@
     }
     const bow = new T.Group(); root.add(bow); bow.position.y = PH + 0.05;
     const loops = [], tails = [];
-    for (const s of [-1, 1]) {
-      const l = mesh(bow, new T.TorusGeometry(0.105, 0.036, 6, 14), rib, s * 0.125, 0.07, 0);
-      l.scale.set(1.15, 0.72, 1.5); l.rotation.set(0.25, s * 0.35, s * 0.45); loops.push(l);
-      const t = mesh(bow, new T.BoxGeometry(0.34, 0.012, 0.085), rib, s * 0.19, -0.012, 0.13);
-      t.rotation.set(0.08, -s * 0.75, -s * 0.06); tails.push(t);
+    const satin = mat("#f2c75a", { emissive: "#4a3204", side: T.DoubleSide, flatShading: false });
+    // A strip of ribbon along `pts`. `wide(u)` is half its width, `notch` cuts a V into the far end.
+    const strip = (pts, wide, notch = 0) => {
+      const n = 26, c = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), pos = [], idx = [];
+      for (let i = 0; i <= n; i++) for (const s of [-1, 0, 1]) { const p = c.getPoint(i / n); pos.push(p.x - (s || i < n ? 0 : notch), p.y, p.z + s * wide(i / n)); }
+      for (let i = 0; i < n; i++) for (const k of [0, 1]) { const q = i * 3 + k; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3); }
+      const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return geo;
+    };
+    const loop = strip([[0, 0, 0], [0.1, 0.085, 0], [0.2, 0.135, 0], [0.275, 0.1, 0], [0.265, 0.035, 0], [0.17, 0.005, 0], [0, 0, 0]], u => 0.022 + 0.042 * Math.sin(u * Math.PI) ** 0.7);
+    const tail = strip([[0, 0, 0], [0.08, 0.012, 0], [0.17, -0.018, 0], [0.26, 0.012, 0], [0.34, -0.012, 0]], u => 0.02 + 0.026 * Math.min(1, u * 2.2), 0.045);
+    for (const [turn, size, up] of [[0.12, 1, 0.012], [Math.PI - 0.12, 1, 0.012], [1.35, 0.72, 0.03], [Math.PI + 1.35, 0.72, 0.03]]) {
+      const l = mesh(bow, loop, satin, 0, up, 0); l.rotation.y = turn; l.scale.setScalar(size); l.userData.size = size; loops.push(l);
     }
-    const knot = mesh(bow, new T.SphereGeometry(0.06, 9, 7), rib, 0, 0.03, 0);
+    for (const turn of [-0.62, Math.PI + 0.72]) { const t = mesh(bow, tail, satin, 0, -0.018, 0); t.rotation.y = turn; tails.push(t); }
+    const knot = mesh(bow, new T.SphereGeometry(0.05, 12, 9), satin, 0, 0.026, 0); knot.scale.set(0.95, 0.8, 1.15);
 
     // ---- light that pours out of the box ----
     const beamTex = canvasTex(8, 128, (g, w, h) => {
@@ -214,9 +222,9 @@
         arrow.position.y = PH + 0.36 + Math.sin(t * 1.6) * 0.05;
         if (yawTo !== null) root.rotation.y += (yawTo - root.rotation.y) * Math.min(1, dt * 6);
         if (anim) {                                      // the bow comes undone
-          const k = Math.min(1, (anim.t += dt) / 0.45), q = 1 - k;
-          loops.forEach((l, i) => { l.scale.set(1.15 * q + 0.35 * k, 0.72 * q + 0.12 * k, 1.5 * q + 0.9 * k); l.position.y = 0.07 * q; l.rotation.z = (i ? 1 : -1) * 0.45 * q; });
-          tails.forEach((o, i) => { o.scale.x = 1 + k * 0.35; });
+          const k = Math.min(1, (anim.t += dt) / 0.45);
+          loops.forEach(l => { const z = l.userData.size; l.scale.set(z * (1 - 0.6 * k), z * (1 - 0.9 * k), z); });
+          tails.forEach(o => { o.scale.x = 1 + k * 0.35; });
           if (k === 1) anim = null;
         }
         if (wobble && !opened) {

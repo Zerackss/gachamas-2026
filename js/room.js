@@ -128,11 +128,11 @@
       },
     };
 
-    // Curtains and rail.
+    // Curtains and rail. No shadows from these, they only drew dark bars across the floor.
     const rail = cyl(scene, 0.025, 0.025, wide + 1.2, mat("#c9a24b"), -X + 0.12, DOOR.h + 0.14, mid);
-    rail.rotation.x = Math.PI / 2;
+    rail.rotation.x = Math.PI / 2; rail.castShadow = false;
     for (const s of [-1, 1]) for (let i = 0; i < 5; i++)
-      cyl(scene, 0.06, 0.075, DOOR.h + 0.08, mat(i % 2 ? "#2f5d50" : "#376b5c"), -X + 0.12, (DOOR.h + 0.1) / 2, mid + s * (wide / 2 + 0.02 + i * 0.095), 7);
+      cyl(scene, 0.06, 0.075, DOOR.h + 0.08, mat(i % 2 ? "#2f5d50" : "#376b5c"), -X + 0.12, (DOOR.h + 0.1) / 2, mid + s * (wide / 2 + 0.02 + i * 0.095), 7).castShadow = false;
 
     const yard = new T.Group(); scene.add(yard);
     const snow = c => new T.MeshLambertMaterial({ color: c, emissive: "#5871ad", emissiveIntensity: 0.55 });
@@ -307,6 +307,26 @@
   }
 
   // ---------- furniture ----------
+  // A plush puppy in a red scarf. Front is +Z.
+  function plushDog(p, x, y, z, turn) {
+    const g = new T.Group(); p.add(g); g.position.set(x, y, z); g.rotation.set(0, turn, 0);
+    const felt = c => mat(c, { flatShading: false }), tan = felt("#e0a35c"), cream = felt("#fff0d8"), brown = felt("#8a5630"), ink = felt("#2a1a18"), red = felt("#cf3340"), pink = felt("#f0a096");
+    const blob = (m, a, b, c, sx, sy, sz, rx = 0, ry = 0, rz = 0) => { const o = ball(g, 1, m, a, b, c, 14); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); return o; };
+    blob(tan, 0, 0.135, 0, 0.125, 0.14, 0.115); blob(cream, 0, 0.13, 0.04, 0.09, 0.108, 0.088);
+    blob(tan, 0, 0.35, 0.02, 0.142, 0.125, 0.125); blob(cream, 0, 0.315, 0.108, 0.07, 0.052, 0.06);
+    blob(ink, 0, 0.342, 0.163, 0.022, 0.016, 0.014);
+    for (const s of [-1, 1]) {
+      blob(ink, s * 0.052, 0.375, 0.13, 0.014, 0.018, 0.01); blob(cream, s * 0.056, 0.381, 0.1385, 0.0045, 0.005, 0.004); blob(cream, s * 0.047, 0.418, 0.112, 0.017, 0.01, 0.012, -0.5);
+      blob(pink, s * 0.088, 0.33, 0.106, 0.02, 0.013, 0.01, 0, s * 0.7);
+      blob(brown, s * 0.142, 0.345, 0.015, 0.03, 0.095, 0.056, 0, 0, s * 0.2);                 // floppy ears
+      blob(tan, s * 0.112, 0.165, 0.075, 0.038, 0.082, 0.042, -0.75, 0, s * 0.3);              // front paws
+      blob(tan, s * 0.092, 0.048, 0.12, 0.05, 0.048, 0.1, 0, s * 0.3); blob(cream, s * 0.12, 0.05, 0.212, 0.036, 0.036, 0.012, 0, s * 0.3); blob(pink, s * 0.1225, 0.046, 0.222, 0.016, 0.014, 0.005, 0, s * 0.3);
+    }
+    blob(brown, 0, 0.08, -0.13, 0.03, 0.03, 0.055, 0.5);
+    const scarf = add(g, new T.TorusGeometry(0.088, 0.026, 8, 22), red, 0, 0.243, 0.012); scarf.rotation.x = Math.PI / 2; scarf.scale.z = 0.95;
+    blob(red, 0.05, 0.236, 0.105, 0.025, 0.024, 0.02); blob(red, 0.066, 0.185, 0.122, 0.024, 0.052, 0.011, -0.12, 0.2, 0.16); blob(red, 0.032, 0.19, 0.127, 0.022, 0.045, 0.011, -0.12, 0, -0.16);
+  }
+
   function furniture(scene) {
     const wood = mat("#6b4530"), dark = mat("#4a2f22"), cream = mat("#efe3cf");
 
@@ -335,6 +355,8 @@
     const p2 = box(sofa, 0.36, 0.36, 0.12, mat("#e6b34d"), 0.9, 0.74, 0.06); p2.rotation.set(0.3, -0.3, -0.14);
     box(sofa, 0.6, 0.03, 1.02, mat("#efe3cf"), 0.35, 0.94, 0.4).scale.z = 0.3;
     box(sofa, 0.6, 0.55, 0.03, mat("#efe3cf"), 0.35, 0.68, 0.52);
+
+    plushDog(sofa, -0.42, 0.577, -0.12, Math.PI + 0.22);
 
     // Coffee table with cocoa and cookies
     const tb = new T.Group(); scene.add(tb); tb.position.set(-0.6, 0, -0.85);
@@ -393,14 +415,14 @@
     const d = new T.Group(); scene.add(d); d.position.set(-1.7, 0, 3.96); d.rotation.y = Math.PI;
     box(d, 1.12, 2.3, 0.08, cream, 0, 1.15, 0, false); box(d, 0.94, 2.18, 0.1, mat("#7d5239"), 0, 1.09, 0.01, false);
     for (const y of [0.6, 1.55]) box(d, 0.66, 0.72, 0.03, mat("#6b4530"), 0, y, 0.07, false);
-    ball(d, 0.04, mat("#d6b25e"), 0.37, 1.05, 0.11, 8);
+    ball(d, 0.04, mat("#d6b25e"), 0.37, 1.05, 0.11, 8).castShadow = false;
     wreath(d, 0, 1.6, 0.12, 0.24);
 
     // Plant in the corner
-    cyl(scene, 0.24, 0.18, 0.42, mat("#e8dcc6"), -4.4, 0.21, 3.35, 10);
+    cyl(scene, 0.24, 0.18, 0.42, mat("#e8dcc6"), -4.4, 0.21, 3.35, 10).castShadow = false;
     for (let i = 0; i < 9; i++) {
       const l = ball(scene, 0.2, mat(i % 2 ? "#3c7a55" : "#2f6447"), -4.4 + Math.cos(i * 2.4) * 0.2, 0.75 + i * 0.085, 3.35 + Math.sin(i * 2.4) * 0.2, 6);
-      l.scale.set(0.5, 1.5, 0.35); l.rotation.set(rnd() - 0.5, i * 2.4, 0.6);
+      l.scale.set(0.5, 1.5, 0.35); l.rotation.set(rnd() - 0.5, i * 2.4, 0.6); l.castShadow = false;
     }
 
     // Garland along the TV wall
@@ -890,7 +912,7 @@
 
   function wreath(p, x, y, z, r) {
     add(p, new T.TorusGeometry(r, r * 0.3, 6, 16), mat("#2f6447"), x, y, z, false);
-    for (let i = 0; i < 9; i++) ball(p, r * 0.12, mat(i % 2 ? "#c23f4c" : "#d6b25e"), x + Math.cos(i * 0.7) * r, y + Math.sin(i * 0.7) * r, z + r * 0.28, 6);
+    for (let i = 0; i < 9; i++) ball(p, r * 0.12, mat(i % 2 ? "#c23f4c" : "#d6b25e"), x + Math.cos(i * 0.7) * r, y + Math.sin(i * 0.7) * r, z + r * 0.28, 6).castShadow = false;
     box(p, r * 0.7, r * 0.3, r * 0.2, mat("#c23f4c"), x, y - r, z + r * 0.3, false);
   }
 
