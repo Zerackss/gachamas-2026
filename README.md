@@ -1,31 +1,10 @@
-# Christmas gift game
+# Gachamas game
 
 A small browser game. Walk through a decorated living room to the tree, pick up
-the big present, unwrap it, and watch a gacha reel land on a gift.
+the big present, and unwrap it
 
 It is a static page: no build step, no server, no database, nothing saved.
 Refreshing the page starts over.
-
-## Run it on your computer
-
-The game needs to be served from a web address, even a local one. If you open
-`index.html` by double-clicking it, the game plays but browsers block the wall
-and monitor pictures.
-
-1. Unzip the folder and open a terminal inside it (where `index.html` is).
-2. Start a small web server with one of these:
-   - Python: `python -m http.server 8000` (on Mac or Linux, `python3 -m http.server 8000`)
-   - Node.js: `npx serve -l 8000`
-3. Open <http://localhost:8000> in a browser. Press Ctrl+C in the terminal to stop.
-
-## Put it online with GitHub Pages
-
-1. Create a repository and upload everything inside this folder, keeping the subfolders.
-   `index.html` must be at the top level of the repository.
-2. Open Settings → Pages, choose "Deploy from a branch", then `main` and `/ (root)`, and save.
-3. After a minute or two the page shows the link, usually `https://YOUR-NAME.github.io/REPOSITORY/`.
-
-On a free GitHub account the repository has to be public for Pages to work.
 
 ## Controls
 
@@ -37,7 +16,7 @@ On a free GitHub account the repository has to be public for Pages to work.
 | Turn the present | Drag | Drag |
 | Mute | M, or the button | The button |
 
-## Change it
+## Config
 
 Everything is in [`config.js`](config.js):
 
