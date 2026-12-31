@@ -26,6 +26,20 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #mute .off, #mute[aria-pressed=true] .on { display: none; }
 #mute[aria-pressed=true] .off { display: inline; }
 
+/* The web page on the middle monitor. */
+#computer { position: fixed; border: 0; background: #14121c; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#computer.on { opacity: 1; pointer-events: auto; }
+[data-state=computer] #mute { display: none; }
+[data-state=computer] #action { bottom: calc(18px + env(safe-area-inset-bottom)); padding-block: 11px; }
+
+/* YOU DIED */
+#died { position: fixed; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .8s, visibility .8s; }
+#died p { margin: 0 -15vw; width: 130vw; opacity: 0; padding: 2.2vh 0; text-align: center; font: 400 clamp(44px, 11vw, 150px)/1.1 "Times New Roman", Times, serif; letter-spacing: .06em; text-indent: .06em; color: #a81616; background: linear-gradient(transparent, rgba(0, 0, 0, .85) 22% 78%, transparent); }
+[data-state=dead] #died { visibility: visible; opacity: 1; transition: none; animation: blackout 5s linear; }
+[data-state=dead] #died p { animation: died 5s ease-out both; }
+@keyframes blackout { 0% { background: #fff; opacity: 1; } 7% { background: #fff; opacity: .0; } 8% { background: #000; opacity: 0; } 24% { background: rgba(0, 0, 0, .25); opacity: 1; } 70% { background: rgba(0, 0, 0, .6); } 100% { background: #000; } }
+@keyframes died { 0%, 22% { opacity: 0; scale: .9; } 45% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; scale: 1.08; } }
+
 /* The gacha reel. --tier is the rarity colour of the picture on show. */
 #reel { --tier: #f2c75a; --size: min(44vh, 76vw); position: fixed; left: 50%; top: 35%; width: var(--size); height: var(--size); translate: -50% -50%; animation: rise .7s cubic-bezier(.2, 1.2, .4, 1); }
 @keyframes rise { from { transform: translateY(70%) scale(.1); opacity: 0; } }
@@ -55,5 +69,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #problem ul { margin: 0; padding-left: 20px; }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-state=dead] #died { animation-name: fade; }
+  @keyframes fade { from { opacity: 0; } }
   #reel, #reel.landed #card, #reel.landed #rays, #stars svg { animation: none; }
 }

@@ -1141,9 +1141,13 @@
       [-8.35, -3.25, -7.65, -2.55], [-10.1, -5.4, -9.1, -4.4], [-7.85, -0.85, -7.35, -0.35], [-6.9, 6.3, -5.7, 6.5],   // snowmen and the sign
     ];
     const R = 0.28;
-    let dim = 0;
+    let dim = 0, alarm = 0, whirl = 0;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // The alarm only recolours the lights that are already there.
+    const RED = new T.Color("#ff1408"), alarmed = [hemi.color, hemi.groundColor, key.color, lamp.color, treeLight.color].map(c => [c, c.clone()]);
     return {
-      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, sign, picture,
+      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, sign, picture, elf,
+      screen: { center: new T.Vector3(2.7, 1.09, 3.7235), w: 0.658, h: 0.368 },   // the middle monitor, which faces -z
       offMap: (x, z) => (Math.abs(x) > ROOM.x + 0.2 || Math.abs(z) > ROOM.z + 0.2) && (x > LAND.x1 || z > LAND.z1),
       // `loose`: walking by hand, which nothing stops at the end of the ground. Click-to-walk stays on it.
       blocked(x, z, loose) {
@@ -1156,10 +1160,20 @@
         return obstacles.some(o => x > o[0] - R && x < o[2] + R && z > o[1] - R && z < o[3] + R);
       },
       setDim(v) { dim = v; },                            // 0 = normal room, 1 = darkened for the reveal
+      // on: 0 to 1, how far the alarm has taken over. flash: 0 to 1, how bright the red is right now.
+      setAlarm(on, flash) {
+        if (!on && !alarm) return;
+        alarm = on; alarmed.forEach(([c, normal]) => c.copy(normal).lerp(RED, on)); this.flash = flash;
+      },
       update(t, dt) {
         yard.update(t, dt); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
         const k = 1 - dim * 0.72;
         hemi.intensity = 1.25 * k; key.intensity = 1.1 * k; lamp.intensity = 5 * k; treeLight.intensity = 4.5 * k;
+        if (alarm) {
+          const f = this.flash;
+          hemi.intensity *= 1 + alarm * (f * 2.6 - 0.65); key.intensity *= 1 - alarm * 0.8; lamp.intensity *= 1 + alarm * (f * 2 - 0.7); treeLight.intensity *= 1 + alarm * (f - 0.7);
+        }
+        if (elf) { const spell = elf.root.children[1]; whirl += alarm * dt * 5; spell.scale.setScalar(1 + alarm * 1.1); if (!calm) spell.rotation.z += whirl; }
         fireLight.intensity = (8.5 + Math.sin(t * 11) * 0.9 + Math.sin(t * 17.3) * 0.7) * k;
         tr.bulbs.forEach((m, i) => { m.opacity = 0.55 + 0.45 * Math.sin(t * 1.7 + i * 1.57); });
       },

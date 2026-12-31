@@ -49,6 +49,8 @@
     open: t => { hiss(t, 0.7, 400, 0.14, 0.8, 5000); [392, 523, 659, 784].forEach((f, i) => tone(t + i * 0.08, f, 0.9, 0.06, "triangle")); },
     tick: t => tone(t, 880, 0.05, 0.04, "triangle"),
     slow: t => { tone(t, 660, 0.14, 0.07, "triangle"); hiss(t, 0.04, 1800, 0.05, 2); },
+    alarm: t => { tone(t, 233, 0.5, 0.05, "sawtooth", 175); tone(t, 116, 0.6, 0.12, "triangle", 87); },
+    died: t => { hiss(t, 0.5, 2600, 0.3, 0.6, 200); tone(t, 82, 3.2, 0.3, "sine", 36); [110, 131, 156].forEach(f => tone(t + 0.35, f, 3.4, 0.07, "triangle", f * 0.94)); },
     star: t => tone(t, 1175, 0.4, 0.05, "sine", 1568),
     reveal: t => { [523, 659, 784, 1047, 1319].forEach((f, i) => { tone(t + i * 0.07, f, 1.7, 0.07, "triangle"); tone(t + i * 0.07, f * 2, 1.1, 0.02); }); hiss(t, 1.1, 3000, 0.05, 0.6, 8000); },
   };

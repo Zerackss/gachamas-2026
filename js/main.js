@@ -1,4 +1,4 @@
-/* Walking, going outside, falling off the map, sitting, petting the cat, picking up the present, unwrapping, and the gacha reel. */
+/* Walking, going outside, falling off the map, sitting, using the computer, petting the cat, annoying the elf, picking up the present, unwrapping, and the gacha reel. */
 (function () {
   const T = THREE, cfg = window.GAME_CONFIG, $ = id => document.getElementById(id);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -106,6 +106,8 @@
       x: room.sign.spot.x, z: room.sign.spot.z, range: 2.2, pitch: -0.2, stand: { x: -6.4, z: 4.9 },
       use: () => { me.vy = 3.4; me.y = 0.001; Sound.play("jump"); fall(Math.max(2.4, (room.LAND.x1 + 0.5 - me.x) / 0.6), 0); },
     };
+    // Not a button either: the little elf mage on the shelf. She works from anywhere in the room.
+    const ELF = { x: 4.78, z: 0.65, range: 99, use: () => annoy() };
     const yawTo = p => Math.atan2(-(p.x - me.x), -(p.z - me.z));
     const inDoorway = () => me.x < -4.6 && me.x > -6.3;
     const reach = o => (o !== PRESENT || !drawn) && (o !== DOOR || !door.open || !inDoorway()) && Math.hypot(me.x - o.x, me.z - o.z) < o.range;
@@ -175,7 +177,7 @@
     const onTower = p => Math.abs(p.x - cat.tower.position.x) < 0.42 && Math.abs(p.z - cat.tower.position.z) < 0.4 && p.y > 0.05 && p.y < 1.6;
     const solid = e => cast(e, scene.children).filter(h => !h.object.isSprite && !h.object.isPoints && visible(h.object));
     // The cat, chair, doors or sign under the pointer, if any.
-    const itemAt = h => !h ? null : onTower(h.point) ? CAT : inside(h.object, chair.group) ? CHAIR : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : null;
+    const itemAt = h => !h ? null : onTower(h.point) ? CAT : inside(h.object, chair.group) ? CHAIR : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : room.elf && inside(h.object, room.elf.root) ? ELF : null;
     let drag = null;
     canvas.addEventListener("pointerdown", e => {
       Sound.start(); if (drag) return;
@@ -213,7 +215,8 @@
         if (item && reach(item)) return item.use();
         facing = item || (onTree ? PRESENT : null);
         path = route(facing ? facing.stand : p);
-      } else if (state === "unwrap") {
+      } else if (state === "computer") frame?.focus();
+      else if (state === "unwrap") {
         const h = cast(e, present.sheets.filter(s => s.visible))[0];
         advance(h && h.object.userData.face, h && h.point);
       }
@@ -225,6 +228,7 @@
       const go = e.code === "KeyE" || e.code === "Enter";
       if (["Space", "Enter"].includes(e.code) && document.activeElement?.tagName === "BUTTON") return;   // the button handles it
       if (e.code === "Space") { e.preventDefault(); if (!e.repeat) jump(); return; }
+      if (state === "computer") { if (e.code === "Escape" && !e.repeat) logOff(); return; }
       if (go) { e.preventDefault(); if (e.repeat) return; if (state === "room") near()?.use(); else if (state === "sit") standUp(); else if (state === "unwrap") advance(); else if (!$("leave").hidden) leave(); return; }
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (state === "sit" && !e.repeat && ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown"].includes(e.code)) standUp();
@@ -232,7 +236,7 @@
     });
     addEventListener("keyup", e => keys.delete(e.code));
     addEventListener("blur", () => keys.clear());
-    $("action").addEventListener("click", () => { Sound.start(); if (state === "room") near()?.use(); else standUp(); });
+    $("action").addEventListener("click", () => { Sound.start(); if (state === "room") near()?.use(); else if (state === "computer") logOff(); else standUp(); });
     $("leave").addEventListener("click", () => leave());
     const mute = () => $("mute").setAttribute("aria-pressed", Sound.toggle());
     // After a mouse click the keyboard goes back to the game, so Space jumps instead of pressing the button again.
@@ -304,8 +308,83 @@
       camera.position.set(to.pos.x + (chair.spot.x - to.pos.x) * across, to.pos.y + (chair.spot.y - to.pos.y) * lower, to.pos.z + (chair.spot.z - to.pos.z) * across);
       if (up) camera.quaternion.copy(to.quat); else camera.quaternion.slerpQuaternions(from.quat, to.quat, ease(seat));
       if (!up) chair.face(me.yaw + Math.PI);
+      if (!up && seat === 1 && cfg.computerPage) return logOn();
       if (!up && seat === 1 && $("action").hidden) { $("action").textContent = "Stand up"; $("action").hidden = false; }
       if (up && seat === 0) setState("room");
+    }
+
+    // ---------- the computer: lean in, a web page sits exactly over the middle monitor, lean back and stand up ----------
+    let frame = null, lean = 0, resting = false;         // resting: nothing moves, so the room is not drawn behind the page
+    function logOn() {
+      setState("computer"); lean = 0; resting = false;
+      from.pos.copy(camera.position); from.quat.copy(camera.quaternion); atScreen();
+      $("action").textContent = "Stand up"; $("action").hidden = false;
+      const f = frame = document.createElement("iframe"); f.id = "computer"; f.title = "The computer";
+      f.allow = "autoplay; clipboard-write; web-share"; f.src = cfg.computerPage;
+      f.addEventListener("load", () => { f.dataset.loaded = ""; if (frame === f && lean === 1) f.focus(); });
+      document.body.insertBefore(f, $("hint")); fit();
+    }
+    // Where the camera goes, and which part of the window the monitor then covers.
+    function atScreen() {
+      const s = room.screen, W = innerWidth, H = innerHeight, room4button = H - 96, small = W < 700 || H < 560;
+      const px = Math.min(W * 0.96, room4button * 0.97 * s.w / s.h), h = px * s.h / s.w, top = Math.max(8, (room4button - h) / 2);
+      const perPx = s.w / px, dist = H * perPx / 2 / Math.tan(camera.fov * Math.PI / 360);
+      to.pos.set(s.center.x, s.center.y - (H / 2 - top - h / 2) * perPx, s.center.z - dist); to.quat.set(0, 1, 0, 0);
+      return small ? [0, 0, W, H - 84] : [(W - px) / 2, top, px, h];   // small windows: the page takes all the space above the button
+    }
+    function fit() {
+      const [x, y, w, h] = atScreen(); resting = false;
+      Object.assign(frame.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+    }
+    function logOff() {
+      if (!frame) return;
+      frame.remove(); frame = null; resting = false; $("action").hidden = true; canvas.focus();
+    }
+    function atComputer(dt) {
+      lean = Math.max(0, Math.min(1, lean + (frame ? dt : -dt) / 0.9));
+      const k = ease(lean);
+      camera.position.lerpVectors(from.pos, to.pos, k); camera.quaternion.slerpQuaternions(from.quat, to.quat, k);
+      if (frame && lean === 1 && !resting) {
+        resting = true; Sound.fire(0);
+        if (!frame.classList.contains("on")) { frame.classList.add("on"); frame.focus(); }
+      }
+      if (!frame && lean === 0) { state = "sit"; standUp(); }
+    }
+    // Circlerest asks to be closed when Esc is pressed twice.
+    addEventListener("message", e => { if (frame && e.source === frame.contentWindow && e.data === "circlerest:leave") logOff(); });
+
+    // ---------- the elf: click her once and she notices, click again before she calms down and that is that ----------
+    const CALM = 6.5, died = document.createElement("div");
+    let anger = 0, glare = 0, beat = 0, deadFor = 0;     // anger: seconds until she lets it go
+    died.id = "died"; died.innerHTML = "<p>YOU DIED</p>"; $("hint").before(died);
+    function annoy() {
+      if (anger > 0) return die();
+      anger = CALM; beat = 0; path = []; facing = null; hint("She noticed you.", 0);
+    }
+    function die() {
+      setState("dead"); $("action").hidden = true; hint("", 0); canvas.classList.remove("point"); canvas.focus();
+      path = []; facing = null; anger = 0; deadFor = 0; me.y = me.vy = 0; Sound.play("died");
+      view(from.pos, from.quat);
+    }
+    function dying(dt) {
+      deadFor += dt;
+      const k = calm ? 0 : Math.min(1, deadFor / 1.3) ** 2;   // over sideways, down to the floor
+      camera.position.copy(from.pos); camera.position.y += (0.22 - from.pos.y) * k;
+      camera.quaternion.copy(from.quat).multiply(tip.setFromAxisAngle(FORWARD, k * 1.35));
+      if (deadFor < 5.4) return;                         // the screen has gone black by now
+      Object.assign(me, START, { y: 0, vy: 0 }); glare = 0; room.setAlarm(0, 0); view(camera.position, camera.quaternion);
+      setState("room"); hint("Maybe leave her alone.", 4);
+    }
+    const tip = new T.Quaternion(), FORWARD = new T.Vector3(0, 0, 1);
+    function mood(dt) {
+      if (!anger && !glare) return;
+      if (anger && state === "room") {
+        if ((beat -= dt) <= 0) { beat += 1.1; Sound.play("alarm"); }
+        if ((anger -= dt) <= 0) { anger = 0; hint("She let it go.", 3); }
+      } else anger = 0;                                  // doing something else also calms her down
+      const on = anger > 0 || state === "dead";
+      glare = Math.max(0, Math.min(1, glare + (on ? dt / 0.35 : -dt / 1.2)));
+      room.setAlarm(glare, calm ? 0.45 : (Math.max(0, beat) / 1.1) ** 1.5);   // one slow pulse a second, never a strobe
     }
 
     function pickUp() {
@@ -419,6 +498,7 @@
     function resize() {
       renderer.setSize(innerWidth, innerHeight, false);
       camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 74 : 62; camera.updateProjectionMatrix();
+      if (frame) fit();
       const r = Math.min(devicePixelRatio || 1, 2); fx.width = innerWidth * r; fx.height = innerHeight * r; g2.setTransform(r, 0, 0, r, 0, 0);
     }
     addEventListener("resize", resize); resize();
@@ -442,11 +522,12 @@
     let last = performance.now();
     renderer.setAnimationLoop(now => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+      if (resting) return;                               // the page on the monitor gets the whole computer
       const t = now / 1000; busy -= dt;
-      if (state === "room") walk(dt); else if (state === "fall") falling(dt); else if (state === "pet") petting(); else if (state === "sit" || state === "stand") sitting(dt); else if (state === "leave") leaving(dt); else closeUp(dt);
+      if (state === "room") walk(dt); else if (state === "fall") falling(dt); else if (state === "pet") petting(); else if (state === "sit" || state === "stand") sitting(dt); else if (state === "computer") atComputer(dt); else if (state === "dead") dying(dt); else if (state === "leave") leaving(dt); else closeUp(dt);
       if (state === "reel") spin();
-      room.update(t, dt); present.update(t, dt, camera.position); effects(dt);
-      Sound.fire(["room", "pet", "sit", "stand", "fall"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) : 0.16);
+      mood(dt); room.update(t, dt); present.update(t, dt, camera.position); effects(dt);
+      Sound.fire(["room", "pet", "sit", "stand", "fall", "dead"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) : 0.16);
       shadows(); adapt(dt);
       renderer.render(scene, camera);
     });

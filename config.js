@@ -56,6 +56,11 @@ window.GAME_CONFIG = {
      Shown in the messages area. "" uses the made-up chat. */
   leftMonitor: "assets/desk/left-monitor.webp",
 
+  /* ---- The computer ----
+     The web page that opens on the middle monitor when you sit down. "" turns it off.
+     Some sites refuse to be shown inside another page. */
+  computerPage: "https://sampanes.github.io/circlerest/?embed",
+
   /* ---- Tree topper ----
      "" uses the 3D figure in js/topper.js. A path to a transparent PNG replaces it. */
   topperImage: "",
