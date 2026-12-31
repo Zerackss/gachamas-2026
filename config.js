@@ -17,8 +17,8 @@ window.GAME_CONFIG = {
      rate   : chance of winning. Rates are relative, so they do not need to
               total 100. 0 = appears in the animation but can never win */
   gifts: [
-    { image: "assets/gifts/gift1.png", name: "", rarity: 5, rate: 50 },
-    { image: "assets/gifts/gift2.webp", name: "", rarity: 5, rate: 50 },
+    { image: "assets/gifts/gift1.png", name: "OLED monitor", rarity: 5, rate: 50 },
+    { image: "assets/gifts/gift2.webp", name: "Firefly 2: Superbreak Boogaloo", rarity: 5, rate: 50 },
     { image: "assets/gifts/gift3.webp", name: "", rarity: 4, rate: 0 },
     { image: "assets/gifts/gift4.webp", name: "", rarity: 3, rate: 0 },
     { image: "assets/gifts/gift5.webp", name: "", rarity: 3, rate: 0 },
@@ -48,6 +48,6 @@ window.GAME_CONFIG = {
   leftMonitor: "assets/desk/left-monitor.webp",
 
   /* ---- Tree topper ----
-     "" uses the built-in chibi. A path to a transparent PNG replaces it. */
+     "" uses the 3D figure in js/topper.js. A path to a transparent PNG replaces it. */
   topperImage: "",
 };

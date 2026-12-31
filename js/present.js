@@ -27,6 +27,7 @@
       mesh(s, new T.BoxGeometry(W, 0.03, 0.02), goldMat, 0, 0.02, W / 2);
       const d = mesh(s, new T.OctahedronGeometry(0.1, 0), goldMat, 0, bh / 2, W / 2); d.scale.z = 0.25;
     }
+    room.bake(boxG);
     const inside = mesh(boxG, new T.PlaneGeometry(W - 0.05, W - 0.05), new T.MeshBasicMaterial({ color: "#fff3c4" }), 0, bh + 0.004, 0);
     inside.rotation.x = -HALF; inside.visible = false; inside.castShadow = false;
 
@@ -141,6 +142,7 @@
     const api = {
       root, sheets: Object.values(paper).map(p => p.sheet), baseYaw: home.yaw,
       get phase() { return step < 2 ? "ribbon" : remaining().length ? "paper" : opened ? "open" : "lid"; },
+      get moving() { return loose.length > 0 || !!anim || (wobble > 0 && !opened); },
       highlight(x) { glow = x; },
       hideArrow() { arrow.visible = false; },
       turn(dx) { root.rotation.y += dx; yawTo = null; },

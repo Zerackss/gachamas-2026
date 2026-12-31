@@ -287,6 +287,23 @@
       const r = Math.min(devicePixelRatio || 1, 2); fx.width = innerWidth * r; fx.height = innerHeight * r; g2.setTransform(r, 0, 0, r, 0, 0);
     }
     addEventListener("resize", resize); resize();
+    // Slow device: draw at a lower resolution. If that does not help, go back and leave it alone.
+    let frames = -60, spent = 0, slowBefore = 0, slowRuns = 0, settled = false;
+    function adapt(dt) {
+      if (settled || dt >= 0.1 || ++frames <= 0) return;                 // skip loading and tab switches
+      spent += dt; if (frames < 45) return;
+      const avg = spent / frames, ratio = renderer.getPixelRatio(); frames = -10; spent = 0;
+      if (slowBefore && avg > slowBefore * 0.92) { renderer.setPixelRatio(ratio / 0.8); settled = true; }
+      else if (avg > 1 / 45 && ratio > 0.7 && ++slowRuns > 1) { slowBefore = avg; slowRuns = 0; renderer.setPixelRatio(ratio * 0.8); }   // slow twice in a row
+      else { slowBefore = 0; if (avg <= 1 / 45) slowRuns = 0; }
+    }
+    // Shadows are only redrawn while the present, or a piece of it, is moving.
+    let shadowAt = Infinity, wasMoving = false;
+    function shadows() {
+      const r = present.root, p = r.position, at = p.x + p.y * 7 + p.z * 31 + r.rotation.y * 101, moving = present.moving;
+      if (moving || wasMoving || Math.abs(at - shadowAt) > 0.002) { renderer.shadowMap.needsUpdate = true; shadowAt = at; }
+      wasMoving = moving;
+    }
     let last = performance.now();
     renderer.setAnimationLoop(now => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
@@ -295,7 +312,7 @@
       if (state === "reel") spin();
       room.update(t, dt); present.update(t, dt); effects(dt);
       Sound.fire(state === "room" ? Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) : 0.16);
-      if (state !== "room" || !run.shadowed) { renderer.shadowMap.needsUpdate = true; run.shadowed = true; }
+      shadows(); adapt(dt);
       renderer.render(scene, camera);
     });
     setState("room");

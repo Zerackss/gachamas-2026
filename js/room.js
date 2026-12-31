@@ -474,18 +474,18 @@
     const glow = [];
     const fan = (x, y, z, ry, r) => {
       const f = new T.Group(); pc.add(f); f.position.set(x, y, z); f.rotation.y = ry;
-      const m = lit("#fff"); glow.push(m);
+      const m = lit("#fff"); m.userData.live = true; glow.push(m);
       add(f, new T.TorusGeometry(r, 0.0065, 6, 24), m, 0, 0, 0, false);
       const spin = new T.Group(); f.add(spin);
       for (let i = 0; i < 7; i++) { const b = box(spin, r * 0.7, r * 0.3, 0.004, grey, Math.cos(i * 0.898) * r * 0.5, Math.sin(i * 0.898) * r * 0.5, 0, false); b.rotation.z = i * 0.898; }
       ball(f, r * 0.2, black, 0, 0, 0.003, 8);
-      return spin;
+      bake(spin).userData.live = true; return spin;
     };
     const fans = [0, 1, 2].map(i => fan(0, 0.105 + i * 0.155, cd / 2 + 0.008, 0, 0.066));
     const gx = -cw / 2 - 0.003;
     box(pc, 0.004, ch - 0.06, cd - 0.06, mat("#1d2030"), gx, ch / 2 + 0.02, 0, false);
     box(pc, 0.006, 0.06, 0.3, grey, gx - 0.004, 0.2, -0.02, false);
-    const strip = lit("#fff"); glow.push(strip); box(pc, 0.008, 0.01, 0.3, strip, gx - 0.004, 0.238, -0.02, false);
+    const strip = lit("#fff"); strip.userData.live = true; glow.push(strip); box(pc, 0.008, 0.01, 0.3, strip, gx - 0.004, 0.238, -0.02, false);
     fans.push(fan(gx - 0.004, 0.38, -0.02, -Math.PI / 2, 0.06));
     box(pc, 0.05, 0.006, 0.02, lit("#ffffff"), 0.05, ch + 0.022, 0.2, false);
 
@@ -507,37 +507,79 @@
     };
   }
 
+  // ---------- sculpting helpers for the small characters ----------
+  const soft = (c, side) => new T.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.52, side: side || T.FrontSide });
+  const V = (x, y, z) => new T.Vector3(x, y, z), skin = soft("#ffe0ca"), white = soft("#fbf5ea");
+  // Tube through `pts` whose thickness follows `rad(u)`, for limbs and locks of hair.
+  const taper = (p, pts, rad, m, seg = 18, sides = 9) => {
+    const curve = new T.CatmullRomCurve3(pts.map(a => V(...a))), geo = new T.TubeGeometry(curve, seg, 1, sides), q = geo.attributes.position, c = V(0, 0, 0);
+    for (let i = 0; i < q.count; i++) {
+      const u = Math.floor(i / (sides + 1)) / seg, k = rad(u); curve.getPointAt(u, c);
+      q.setXYZ(i, c.x + (q.getX(i) - c.x) * k, c.y + (q.getY(i) - c.y) * k, c.z + (q.getZ(i) - c.z) * k);
+    }
+    geo.computeVertexNormals(); return add(p, geo, m);
+  };
+  const lerp = (...v) => u => { const x = u * (v.length - 1), i = Math.min(v.length - 2, x | 0); return v[i] + (v[i + 1] - v[i]) * (x - i); };
+  const lathe = (p, pts, m, pleat = 0, start = 0, len = Math.PI * 2, n = 11) => {
+    const geo = new T.LatheGeometry(pts.map(a => new T.Vector2(...a)), 66, start, len), q = geo.attributes.position, y0 = pts[0][1], y1 = pts.at(-1)[1];
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), k = 1 + Math.cos(Math.atan2(x, z) * n) * pleat * (q.getY(i) - y0) / (y1 - y0); q.setX(i, x * k); q.setZ(i, z * k); }
+    geo.computeVertexNormals(); return add(p, geo, m);
+  };
+  // Head with a soft pointed chin, and a drawn face wrapped over the front.
+  const headShape = (r, chin, ...arc) => {
+    const geo = new T.SphereGeometry(r, 24, 18, ...arc), q = geo.attributes.position;
+    for (let i = 0; i < q.count; i++) { const d = Math.max(0, -q.getY(i) / r), k = 1 - d * d * chin; q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * (1 - d * d * chin * 0.45)); q.setY(i, q.getY(i) * (1 + d * chin * 0.25)); }
+    geo.computeVertexNormals(); return geo;
+  };
+  const head = (p, r, chin, draw) => {
+    add(p, headShape(r, chin), skin);
+    p.add(new T.Mesh(headShape(r * 1.02, chin, Math.PI / 2 - 0.95, 1.9, 0.95, 1.45), new T.MeshBasicMaterial({ transparent: true, map: canvasTex(256, 256, c => { c.lineCap = "round"; draw(c); }) })));
+  };
+  const stroke = (c, col, w, path) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); path(); c.stroke(); };
+  const blot = (c, col, x, y, a, b) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
+
+  // Joins the still meshes under `g` into a few big ones, so there is far less to draw.
+  // Anything with userData.live moves or loads later, and is left alone.
+  const shared = {};
+  function bake(g) {
+    g.updateWorldMatrix(true, true);
+    const inv = g.matrixWorld.clone().invert(), sets = new Map();
+    const collect = o => {
+      if (o.userData.live) return;
+      o.children.forEach(collect);
+      const m = o.material;
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.visible || o.renderOrder || m.transparent || m.vertexColors) return;
+      // Plain colours move into the mesh itself, so differently coloured things can be joined too.
+      const plain = !m.map && !m.userData.live;
+      const look = plain ? [m.type, m.side, m.flatShading, m.emissive ? m.emissive.getHex() + "/" + m.emissiveIntensity : ""].join() : m.uuid;
+      const key = [look, o.castShadow, o.receiveShadow, o.matrixWorld.elements[12] < -5.3].join();   // the yard stays separate from the room
+      if (!sets.has(key)) sets.set(key, { look, plain, list: [] });
+      sets.get(key).list.push(o);
+    };
+    g.children.forEach(collect);
+    for (const { look, plain, list } of sets.values()) {
+      if (list.length < 2) continue;
+      const pos = [], nor = [], uv = [], col = [], idx = [], first = list[0];
+      for (const o of list) {
+        const geo = o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)), at = geo.attributes, n = at.position.count, base = pos.length / 3, c = o.material.color;
+        for (const x of at.position.array) pos.push(x);
+        for (const x of at.normal.array) nor.push(x);
+        if (plain) for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b); else for (const x of at.uv.array) uv.push(x);
+        if (geo.index) for (const i of geo.index.array) idx.push(base + i); else for (let i = 0; i < n; i++) idx.push(base + i);
+        o.removeFromParent();
+      }
+      const geo = new T.BufferGeometry(), put = (k, v, n) => geo.setAttribute(k, new T.Float32BufferAttribute(v, n));
+      put("position", pos, 3); put("normal", nor, 3); if (plain) put("color", col, 3); else put("uv", uv, 2);
+      geo.setIndex(idx);
+      let m = first.material;
+      if (plain && !(m = shared[look])) { m = shared[look] = first.material.clone(); m.color.set("#fff"); m.vertexColors = true; }
+      const o = new T.Mesh(geo, m); o.castShadow = first.castShadow; o.receiveShadow = first.receiveShadow; g.add(o);
+    }
+    return g;
+  }
+
   // ---------- shelf figures: three original characters ----------
   function figures(bs) {
-    const soft = (c, side) => new T.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.52, side: side || T.FrontSide });
-    const V = (x, y, z) => new T.Vector3(x, y, z), skin = soft("#ffe0ca"), white = soft("#fbf5ea");
-    // Tube through `pts` whose thickness follows `rad(u)`, for limbs and locks of hair.
-    const taper = (p, pts, rad, m, seg = 18, sides = 9) => {
-      const curve = new T.CatmullRomCurve3(pts.map(a => V(...a))), geo = new T.TubeGeometry(curve, seg, 1, sides), q = geo.attributes.position, c = V(0, 0, 0);
-      for (let i = 0; i < q.count; i++) {
-        const u = Math.floor(i / (sides + 1)) / seg, k = rad(u); curve.getPointAt(u, c);
-        q.setXYZ(i, c.x + (q.getX(i) - c.x) * k, c.y + (q.getY(i) - c.y) * k, c.z + (q.getZ(i) - c.z) * k);
-      }
-      geo.computeVertexNormals(); return add(p, geo, m);
-    };
-    const lerp = (...v) => u => { const x = u * (v.length - 1), i = Math.min(v.length - 2, x | 0); return v[i] + (v[i + 1] - v[i]) * (x - i); };
-    const lathe = (p, pts, m, pleat = 0, start = 0, len = Math.PI * 2, n = 11) => {
-      const geo = new T.LatheGeometry(pts.map(a => new T.Vector2(...a)), 66, start, len), q = geo.attributes.position, y0 = pts[0][1], y1 = pts.at(-1)[1];
-      for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), k = 1 + Math.cos(Math.atan2(x, z) * n) * pleat * (q.getY(i) - y0) / (y1 - y0); q.setX(i, x * k); q.setZ(i, z * k); }
-      geo.computeVertexNormals(); return add(p, geo, m);
-    };
-    // Head with a soft pointed chin, and a drawn face wrapped over the front.
-    const headShape = (r, chin, ...arc) => {
-      const geo = new T.SphereGeometry(r, 24, 18, ...arc), q = geo.attributes.position;
-      for (let i = 0; i < q.count; i++) { const d = Math.max(0, -q.getY(i) / r), k = 1 - d * d * chin; q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * (1 - d * d * chin * 0.45)); q.setY(i, q.getY(i) * (1 + d * chin * 0.25)); }
-      geo.computeVertexNormals(); return geo;
-    };
-    const head = (p, r, chin, draw) => {
-      add(p, headShape(r, chin), skin);
-      p.add(new T.Mesh(headShape(r * 1.02, chin, Math.PI / 2 - 0.95, 1.9, 0.95, 1.45), new T.MeshBasicMaterial({ transparent: true, map: canvasTex(256, 256, c => { c.lineCap = "round"; draw(c); }) })));
-    };
-    const stroke = (c, col, w, path) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); path(); c.stroke(); };
-    const blot = (c, col, x, y, a, b) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
     const stand = (p, r, col) => { cyl(p, r, r * 1.05, 0.05, mat("#26222c"), 0, -0.025, 0, 28); cyl(p, r * 0.93, r * 0.93, 0.012, soft(col), 0, 0.003, 0, 28); };
 
     // Warm strips light the two display bays.
@@ -774,6 +816,7 @@
       const ear = add(head, new T.ConeGeometry(0.026, 0.046, 4), mat("#8d939e"), s * 0.044, 0.062, -0.004); ear.rotation.set(-0.1, Math.PI / 4, -s * 0.32); ear.scale.z = 0.6;
       const inner = add(head, new T.ConeGeometry(0.015, 0.03, 3), mat("#eab0ab"), s * 0.043, 0.057, 0.008, false); inner.rotation.set(-0.1, 0, -s * 0.32); inner.scale.z = 0.35;
     }
+    bake(head).userData.live = true; body.userData.live = true;
     return t => { const b = Math.sin(t * 1.5); body.scale.y = 1 + b * 0.028; head.position.y = 0.098 + b * 0.0016; };   // slow breathing
   }
 
@@ -811,7 +854,7 @@
       const entry = walls ? walls[key] : "";
       if (entry === null) return;
       const src = entry && entry.image || (typeof entry === "string" ? entry : ""), glow = !!(entry && entry.glow), back = entry && entry.background || "#cfe6f2";
-      const g = new T.Group(); scene.add(g); g.position.set(x, y, z); g.rotation.y = ry;
+      const g = new T.Group(); scene.add(g); g.position.set(x, y, z); g.rotation.y = ry; g.userData.live = true;
       const build = (w, h, map) => {
         g.clear();
         box(g, w + 0.14, h + 0.14, 0.05, mat("#c9a24b"), 0, 0, 0, false);
@@ -879,8 +922,8 @@
       return m;
     });
 
-    const top = topperImage ? pictureTopper(topperImage) : chibi();
-    top.position.y += 2.4; top.rotation.y = -0.62; g.add(top);
+    const top = topperImage ? pictureTopper(topperImage) : modelTopper();
+    top.position.y += 2.4; top.rotation.y = -0.98; top.userData.live = true; g.add(top);
 
     // Ordinary presents. These are only decoration.
     [[-1.25, 0.35, 0.34, 0.26, 0.34, "#3f8f7a", "#f2e8d8", 0.3], [-1.0, -0.55, 0.42, 0.2, 0.3, "#e0a03c", "#c23f4c", -0.2],
@@ -894,67 +937,88 @@
     return { bulbs, top };
   }
 
+  // The figure from topper.js, scaled to sit on the tip of the tree and joined into one mesh.
+  function modelTopper() {
+    if (!window.buildTopper) return starKeeper();
+    const g = new T.Group(), m = window.buildTopper();
+    m.scale.setScalar(0.22); m.position.y = -0.05; g.add(m);
+    // Santa hat, sitting behind the crown so the gold still shows
+    const cloth = c => new T.MeshLambertMaterial({ color: new T.Color(c).multiplyScalar(1.5), side: T.DoubleSide }), fur = cloth("#fff6ea");
+    taper(m, [[0, 3.62, -0.6], [0, 3.95, -0.62], [0.1, 4.28, -0.58], [0.4, 4.46, -0.5], [0.76, 4.24, -0.4]], lerp(0.47, 0.41, 0.31, 0.19, 0.07), cloth("#cf2436"), 20, 16);
+    const brim = add(m, new T.TorusGeometry(0.47, 0.12, 8, 24), fur, 0, 3.66, -0.6); brim.rotation.x = Math.PI / 2;
+    ball(m, 0.15, fur, 0.82, 4.14, -0.37, 12);
+    return bake(g);
+  }
+
   function pictureTopper(src) {
     const g = new T.Group();
     picture(src, tex => {
       const s = new T.Sprite(new T.SpriteMaterial({ map: tex, alphaTest: 0.1, transparent: true }));
       const a = tex.image.width / tex.image.height, h = Math.min(0.85, 0.9 / a);
       s.scale.set(h * a, h, 1); s.position.y = h / 2 - 0.03; g.add(s);
-    }, () => { console.warn(`Topper picture not found: ${src}`); g.add(chibi()); });
+    }, () => { console.warn(`Topper picture not found: ${src}`); g.add(modelTopper()); });
     return g;
   }
 
-  /* The built-in topper: an original character, a small copper-haired winter
-     sprite in a blue coat and santa hat, holding a star. */
-  function chibi() {
-    const g = new T.Group(); g.scale.setScalar(1.3);
-    const soft = c => new T.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.22 });
-    const skin = soft("#ffdcc0"), hair = soft("#c4602f"), coat = soft("#3f74c4"), fur = soft("#fff4e4"), red = soft("#cf3344"), gold = soft("#f2c14a"), boot = soft("#6b3f2b");
-    cyl(g, 0.055, 0.135, 0.2, coat, 0, 0.12, 0, 14);
-    const hem = add(g, new T.TorusGeometry(0.132, 0.02, 6, 18), fur, 0, 0.03, 0); hem.rotation.x = Math.PI / 2;
-    const collar = add(g, new T.TorusGeometry(0.062, 0.026, 6, 14), fur, 0, 0.215, 0); collar.rotation.x = Math.PI / 2;
-    for (const y of [0.1, 0.155]) ball(g, 0.011, gold, 0, y, 0.115 - (y - 0.1) * 0.42, 7);
-    for (const s of [-1, 1]) {
-      const b = add(g, new T.CapsuleGeometry(0.03, 0.05, 3, 8), boot, s * 0.05, 0.01, 0.1); b.rotation.x = 1.35;   // sitting, feet forward
-      const a = add(g, new T.CapsuleGeometry(0.024, 0.08, 3, 8), coat, s * 0.082, 0.155, 0.055); a.rotation.set(-0.9, 0, s * 0.5);
-      ball(g, 0.023, skin, s * 0.052, 0.14, 0.115, 8);
-    }
-    const star = new T.Shape();
-    for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.028 : 0.065, a = i * Math.PI / 5 + Math.PI / 2; star[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
-    add(g, new T.ExtrudeGeometry(star, { depth: 0.018, bevelEnabled: false }), new T.MeshBasicMaterial({ color: "#ffd95e" }), 0, 0.13, 0.13);
+  /* The spare topper, used if topper.js is missing: Tansy, an original character. A star keeper with
+     lavender hair in two buns, an ivory gown that sits over the tip of the tree,
+     and a big gold star behind her. */
+  function starKeeper() {
+    const g = new T.Group(); g.scale.setScalar(1.25);
+    const glow = (c, k, side) => new T.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: k, side: side || T.FrontSide });
+    const hair = glow("#a78bd8", 0.34), ivory = glow("#fff3dc", 0.3, T.DoubleSide), honey = glow("#f0a23c", 0.3, T.DoubleSide), gold = glow("#ffcb45", 0.5), rose = glow("#d9577a", 0.35);
+    const shine = new T.MeshBasicMaterial({ color: "#fff0a8" });
+    const starGeo = (r, r2, depth) => {
+      const s = new T.Shape();
+      for (let i = 0; i < 10; i++) { const k = i % 2 ? r2 : r, a = i * Math.PI / 5 + Math.PI / 2; s[i ? "lineTo" : "moveTo"](Math.cos(a) * k, Math.sin(a) * k); }
+      return new T.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: r * 0.05, bevelThickness: depth * 0.6, bevelSegments: 1 });
+    };
 
-    const head = new T.Group(); g.add(head); head.position.y = 0.36;
-    ball(head, 0.15, skin, 0, 0, 0, 20);
-    const cap = ball(head, 0.166, hair, 0, 0.018, -0.022, 18); cap.scale.set(1.02, 1, 0.98);
+    // Star behind her, with a paler one set into it
+    add(g, starGeo(0.33, 0.165, 0.02), gold, 0, 0.4, -0.2);
+    add(g, starGeo(0.255, 0.128, 0.012), shine, 0, 0.4, -0.18);
+
+    // Gown, sash and short cape
+    lathe(g, [[0.045, 0.27], [0.062, 0.2], [0.1, 0.12], [0.155, 0.04], [0.2, -0.05]], ivory, 0.07);
+    const hem = add(g, new T.TorusGeometry(0.2, 0.019, 8, 40), gold, 0, -0.046, 0); hem.rotation.x = Math.PI / 2;
+    const sash = add(g, new T.TorusGeometry(0.066, 0.014, 6, 20), rose, 0, 0.185, 0); sash.rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) taper(g, [[s * 0.01, 0.185, 0.07], [s * 0.025, 0.12, 0.112], [s * 0.04, 0.05, 0.165]], lerp(0.012, 0.015, 0.019), rose, 8, 6);
+    lathe(g, [[0.04, 0.275], [0.09, 0.235], [0.122, 0.165]], honey, 0.06, 0.42, Math.PI * 2 - 0.84, 9);
+
+    // Arms, holding up a small light
     for (const s of [-1, 1]) {
-      const side = add(head, new T.CapsuleGeometry(0.036, 0.11, 4, 8), hair, s * 0.143, -0.05, 0.03); side.rotation.z = s * 0.12;
-      const ear = ball(head, 0.05, hair, s * 0.15, -0.13, -0.05, 8); ear.scale.set(1, 1.1, 1);
+      taper(g, [[s * 0.06, 0.235, 0.01], [s * 0.115, 0.17, 0.07], [s * 0.04, 0.165, 0.14]], lerp(0.024, 0.028, 0.034), ivory, 12, 8);
+      ball(g, 0.021, skin, s * 0.027, 0.17, 0.158, 8);
     }
-    [[-0.085, 0.085, 0.42], [-0.03, 0.1, 0.16], [0.035, 0.1, -0.12], [0.09, 0.083, -0.42]].forEach(([x, y, r]) => {
-      const f = add(head, new T.CapsuleGeometry(0.031, 0.05, 4, 8), hair, x, y, 0.128 - Math.abs(x) * 0.32); f.rotation.set(-0.35, 0, r); f.scale.z = 0.6;
-    });
-    // The face is a drawing wrapped around the front of the head.
-    const face = canvasTex(256, 256, c => {
+    add(g, starGeo(0.045, 0.021, 0.012), shine, 0, 0.205, 0.16);
+
+    const h = new T.Group(); g.add(h); h.position.y = 0.405; h.rotation.x = 0.1;
+    head(h, 0.15, 0.12, c => {
       for (const s of [-1, 1]) {
-        const x = 128 + s * 52;
-        c.fillStyle = "#4a2a20"; c.beginPath(); c.ellipse(x, 128, 23, 34, 0, 0, 7); c.fill();
-        const l = c.createLinearGradient(0, 100, 0, 160); l.addColorStop(0, "#7a4a12"); l.addColorStop(1, "#f0b23c");
-        c.fillStyle = l; c.beginPath(); c.ellipse(x, 131, 18, 28, 0, 0, 7); c.fill();
-        c.fillStyle = "#fff"; c.beginPath(); c.ellipse(x - 6, 116, 7, 10, 0, 0, 7); c.ellipse(x + 7, 146, 4, 5, 0, 0, 7); c.fill();
-        c.strokeStyle = "#7a3b20"; c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); c.moveTo(x - 17, 78); c.quadraticCurveTo(x, 70, x + 17, 78); c.stroke();
-        c.fillStyle = "rgba(240,110,100,.42)"; c.beginPath(); c.ellipse(128 + s * 84, 172, 19, 11, 0, 0, 7); c.fill();
+        const x = 128 + s * 50;
+        blot(c, "#fff", x, 136, 23, 30);
+        const l = c.createLinearGradient(0, 106, 0, 166); l.addColorStop(0, "#1f5a55"); l.addColorStop(1, "#74e0bd"); blot(c, l, x, 138, 19, 28);
+        blot(c, "#123733", x, 135, 9, 14); blot(c, "#fff", x - 7, 123, 7, 9); blot(c, "#d8fff0", x + 6, 153, 5, 5);
+        stroke(c, "#4a3566", 9, () => { c.moveTo(x - s * 23, 118); c.quadraticCurveTo(x, 94, x + s * 24, 116); c.lineTo(x + s * 32, 109); });
+        stroke(c, "#8468b4", 5, () => { c.moveTo(x - s * 13, 82); c.quadraticCurveTo(x + s * 5, 74, x + s * 20, 81); });
+        blot(c, "rgba(240,110,120,.42)", 128 + s * 80, 174, 18, 10);
       }
-      c.strokeStyle = "#8a3b32"; c.lineWidth = 6; c.beginPath(); c.arc(128, 174, 13, 0.25, Math.PI - 0.25); c.stroke();
+      c.fillStyle = "#a63e43"; c.beginPath(); c.arc(128, 175, 12, 0, Math.PI); c.fill();
     });
-    const fm = new T.Mesh(new T.SphereGeometry(0.1535, 20, 16, Math.PI / 2 - 0.95, 1.9, 0.95, 1.45), new T.MeshBasicMaterial({ map: face, transparent: true }));
-    head.add(fm);
-
-    const hat = new T.Group(); head.add(hat); hat.position.set(0, 0.105, -0.015); hat.rotation.set(-0.12, 0, -0.14);
-    const brim = add(hat, new T.TorusGeometry(0.135, 0.033, 8, 20), fur); brim.rotation.x = Math.PI / 2;
-    add(hat, new T.ConeGeometry(0.135, 0.2, 16), red, 0, 0.1, 0);
-    const tip = add(hat, new T.ConeGeometry(0.055, 0.16, 10), red, 0.055, 0.185, 0); tip.rotation.z = -1.15;
-    ball(hat, 0.038, fur, 0.14, 0.205, 0, 10);
-    return g;
+    ball(h, 0.164, hair, 0, 0.022, -0.026, 22);
+    // Swept fringe, parted to one side
+    [[-0.105, 0.03], [-0.062, 0.058], [-0.015, 0.075], [0.04, 0.07], [0.09, 0.045]].forEach(([x, y]) =>
+      taper(h, [[0.03 + x * 0.35, 0.168, 0.045], [x * 0.95, 0.125, 0.13 - Math.abs(x) * 0.35], [x * 1.2, y, 0.153 - Math.abs(x) * 0.45]], lerp(0.03, 0.036, 0.024, 0.002), hair, 12));
+    // Buns with gold bands, and long waves that curl out at the ends
+    for (const s of [-1, 1]) {
+      ball(h, 0.062, hair, s * 0.115, 0.158, -0.03, 14);
+      const band = add(h, new T.TorusGeometry(0.044, 0.011, 6, 18), gold, s * 0.092, 0.122, -0.026); band.rotation.set(Math.PI / 2, s * -0.62, 0);
+      taper(h, [[s * 0.128, 0.07, 0.05], [s * 0.158, -0.05, 0.062], [s * 0.138, -0.15, 0.08], [s * 0.172, -0.225, 0.085]], lerp(0.03, 0.034, 0.026, 0.002), hair, 18);
+      taper(h, [[s * 0.1, 0.02, -0.08], [s * 0.17, -0.12, -0.075], [s * 0.15, -0.25, -0.06], [s * 0.235, -0.345, -0.03]], lerp(0.06, 0.056, 0.05, 0.003), hair, 22);
+    }
+    for (const x of [-0.06, 0.06]) taper(h, [[x, 0, -0.12], [x * 1.3, -0.16, -0.13], [x * 1.1, -0.33, -0.12]], lerp(0.07, 0.066, 0.004), hair, 16);
+    add(h, starGeo(0.03, 0.014, 0.008), gold, 0.108, 0.085, 0.128).rotation.y = 0.6;     // hair clip
+    return bake(g);
   }
 
   // ---------- put it together ----------
@@ -968,6 +1032,7 @@
     officeChair(scene);
     frames(scene, cfg.walls);
     const tr = tree(scene, cfg.topperImage);
+    bake(scene);
 
     const hemi = new T.HemisphereLight("#ffe9d2", "#5b3a3a", 1.25); scene.add(hemi);
     const key = new T.DirectionalLight("#ffdfb8", 1.1);
@@ -1000,7 +1065,7 @@
         fireLight.intensity = (8.5 + Math.sin(t * 11) * 0.9 + Math.sin(t * 17.3) * 0.7) * k;
         tr.bulbs.forEach((m, i) => { m.opacity = 0.55 + 0.45 * Math.sin(t * 1.7 + i * 1.57); });
       },
-      glowTex, canvasTex, mat,
+      glowTex, canvasTex, mat, bake,
     };
   };
 })();
