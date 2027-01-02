@@ -16,7 +16,15 @@ body { font: 600 17px/1.35 ui-rounded, "Nunito", "Avenir Next", "Segoe UI", syst
 button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #action, #leave { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 14px 28px; white-space: nowrap; border-radius: 30px; background: #f2c75a; color: #46210f; font-size: 19px; box-shadow: 0 4px 0 #b8832a; }
-[data-state=sit] #action { bottom: calc(22px + env(safe-area-inset-bottom)); }
+[data-state=sit] #action, [data-state=drive] #action { bottom: calc(22px + env(safe-area-inset-bottom)); }
+[data-state=drive] #hint { bottom: auto; top: calc(74px + env(safe-area-inset-top)); }
+/* Driving on a touch screen */
+#pedals { display: none; }
+@media (pointer: coarse) { [data-state=drive] #pedals { position: fixed; inset: auto 12px calc(92px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; pointer-events: none; } }
+#pedals div { display: flex; gap: 8px; align-items: end; }
+#pedals button { width: 58px; height: 58px; border-radius: 50%; background: rgba(38, 16, 24, .7); color: #ffe9c9; font-size: 21px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pedals button[data-key=KeyC] { font-size: 14px; }
+#pedals button:active { background: #f2c75a; color: #46210f; }
 /* A warning: red, with a yellow triangle in front of the words. */
 #action.danger { background: #d3202c; color: #fff; box-shadow: 0 4px 0 #7f0f18; }
 #action.danger:hover { background: #ea3641; }

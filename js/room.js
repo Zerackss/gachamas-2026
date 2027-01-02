@@ -4,7 +4,8 @@
   const ROOM = { x: 5, z: 4, h: 3.4 };                 // half width, half depth, height
   const TREE = { x: 3.45, z: -2.5 };
   const DOOR = { z0: -2.7, z1: 0.3, h: 2.45 };          // opening in the west wall
-  const LAND = { x0: -11.6, x1: -5.1, z0: -12.6, z1: 19 };   // where you can walk outside. The ground really ends at x1 and z1
+  const PLAN = window.HOUSE_PLAN;                       // the hall and kitchen, see house.js
+  const LAND = window.LAND_PLAN;                       // the ground outside, see land.js
 
   // ---------- small helpers ----------
   const mats = {};
@@ -59,7 +60,7 @@
       g.fillStyle = "#3a2116"; g.fillRect(0, 0, w, h);
     });
     planks.wrapS = planks.wrapT = T.RepeatWrapping; planks.repeat.set(4, 4);
-    const floor = add(scene, new T.PlaneGeometry(X * 2, Z * 2), new T.MeshLambertMaterial({ map: planks }), 0, 0, 0, false);
+    const floor = add(scene, new T.PlaneGeometry(X * 2, Z * 2), new T.MeshStandardMaterial({ map: planks, roughness: 0.5 }), 0, 0, 0, false);
     floor.rotation.x = -Math.PI / 2;
     floor.name = "floor";
 
@@ -68,7 +69,10 @@
 
     const t = 0.2;
     box(scene, X * 2, H, t, wall, 0, H / 2, -Z - t / 2, false);
-    box(scene, X * 2, H, t, wall, 0, H / 2, Z + t / 2, false);
+    // The south wall has an opening to the hall.
+    const gap = PLAN.arch;
+    box(scene, gap.a + X, H, t, wall, (gap.a - X) / 2, H / 2, Z + t / 2, false); box(scene, X - gap.b, H, t, wall, (gap.b + X) / 2, H / 2, Z + t / 2, false);
+    box(scene, gap.b - gap.a, H - gap.y1, t, wall, (gap.a + gap.b) / 2, (H + gap.y1) / 2, Z + t / 2, false);
     box(scene, t, H, Z * 2, wall, X + t / 2, H / 2, 0, false);
     // West wall is built around the glass door.
     const zA = DOOR.z0 + Z, zB = Z - DOOR.z1;
@@ -88,7 +92,7 @@
         box(scene, side ? 0.07 : 0.06, 0.72, side ? 0.06 : 0.07, trim, x + (side ? 0 : o), 0.5, z + (side ? o : 0), false);
       }
     };
-    run(X * 2, 0, -Z + 0.02); run(X * 2, 0, Z - 0.02); run(Z * 2, X - 0.02, 0, true);
+    run(X * 2, 0, -Z + 0.02); run(gap.a - 0.12 + X, (gap.a - 0.12 - X) / 2, Z - 0.02); run(X - gap.b - 0.12, (gap.b + 0.12 + X) / 2, Z - 0.02); run(Z * 2, X - 0.02, 0, true);
     run(zA, -X + 0.02, -Z + zA / 2, true); run(zB, -X + 0.02, Z - zB / 2, true);
     for (const s of [-1, 1]) {
       box(scene, X * 2, 0.12, 0.1, trim, 0, H - 0.06, s * (Z - 0.05), false);
@@ -118,9 +122,10 @@
     });
     let isOpen = false, swing = 0;
     const door = {
-      group: doors, spot: new T.Vector3(-X - 0.06, 1.1, mid),
+      group: doors, leaves, spot: new T.Vector3(-X - 0.06, 1.1, mid),
       get open() { return isOpen; },
       get passable() { return isOpen && swing > 0.55; },
+      get moving() { return swing !== (isOpen ? 1 : 0); },
       toggle() { isOpen = !isOpen; },
       update(dt) {
         swing = Math.max(0, Math.min(1, swing + (isOpen ? dt : -dt) / 1.1));
@@ -136,14 +141,7 @@
 
     const yard = new T.Group(); scene.add(yard);
     const snow = c => new T.MeshLambertMaterial({ color: c, emissive: "#5871ad", emissiveIntensity: 0.55 });
-    const ground = add(yard, new T.PlaneGeometry(34, 44, 26, 30), snow("#cfdcff"), -X - 17.1, -0.1, -3, false);
-    ground.rotation.x = -Math.PI / 2;
-    const gp = ground.geometry.attributes.position;
-    for (let i = 0; i < gp.count; i++) if (gp.getX(i) < 15) gp.setZ(i, rnd() * 0.16);
-    ground.geometry.computeVertexNormals();
-    for (const [x, z, r] of [[-20, -14, 7], [-24, -3, 9], [-21, 9, 7]]) {
-      const h = ball(yard, r, snow("#b9caf5"), x, -r * 0.72, z, 14); h.scale.y = 0.95; h.castShadow = false;
-    }
+    for (let i = 0; i < 775; i++) rnd();                 // the ground used to be made here. Skipping its numbers keeps the rest of the room as it was
 
     // Night sky, drawn once on the inside of a large dome.
     const sky = new T.Mesh(new T.SphereGeometry(48, 20, 14), new T.MeshBasicMaterial({
@@ -164,23 +162,7 @@
       g.fillStyle = r; g.fillRect(0, 0, 128, 128);
       g.fillStyle = "#fffbe8"; g.beginPath(); g.arc(64, 64, 26, 0, 7); g.fill();
     }), transparent: true, depthWrite: false }));
-    moon.scale.setScalar(6); moon.position.set(-30, 10.5, -13); scene.add(moon);
-
-    // Flat cut-out pines: cheap, and they give the yard its storybook look.
-    const pine = canvasTex(128, 192, g => {
-      g.fillStyle = "#3a2c3c"; g.fillRect(56, 160, 16, 32);
-      for (let i = 0; i < 4; i++) {
-        const y = 8 + i * 38, w = 22 + i * 13;
-        g.fillStyle = "#1f4152"; g.beginPath(); g.moveTo(64, y); g.lineTo(64 + w, y + 58); g.lineTo(64 - w, y + 58); g.fill();
-        g.fillStyle = "#dfe9ff"; g.beginPath(); g.moveTo(64, y); g.lineTo(64 + w * 0.5, y + 28); g.lineTo(70, y + 22); g.lineTo(60, y + 30); g.lineTo(64 - w * 0.5, y + 28); g.fill();
-      }
-    });
-    const pineMat = new T.SpriteMaterial({ map: pine, alphaTest: 0.4 });
-    for (const [x, z, s] of [[-14, -8, 4.2], [-16, -5.4, 5], [-15, -11.5, 5], [-17, -1.5, 4.6], [-13.5, 2.6, 3.8], [-15.5, 5, 5], [-12.5, -12, 3.6]]) {
-      const p = new T.Sprite(pineMat); p.scale.set(s * 0.66, s, 1); p.position.set(x, s / 2 - 0.25, z); yard.add(p);
-    }
-    for (let i = 0; i < 26; i++) box(yard, 0.06, 0.85, 0.3, snow("#7685b4"), -12, 0.32, -13 + i * 0.75, false);
-    box(yard, 0.05, 0.08, 20, snow("#8c9ac6"), -11.95, 0.5, -3.5, false);
+    moon.scale.setScalar(6); scene.add(moon);
 
     const sign = gravitySign(yard, snow);
 
@@ -188,29 +170,30 @@
     snowman(yard, snow, -9.6, -4.9, 1.25, "#3f8f7a", "beanie");
     snowman(yard, snow, -7.6, -0.6, 0.72, "#e0a03c", "beanie");
 
-    // Falling snow, kept outside the house.
-    const N = 420, pos = new Float32Array(N * 3), vel = [];
-    for (let i = 0; i < N; i++) {
-      pos.set([-X - 0.7 - rnd() * 10, rnd() * 6, -12 + rnd() * 18], i * 3);
-      vel.push(0.35 + rnd() * 0.5);
-    }
+    // Falling snow. It stays around you, wherever you walk, and never falls indoors.
+    const N = 900, SPAN = 27, TALL = 9, pos = new Float32Array(N * 3), seeds = [], at = new T.Vector3();
+    for (let i = 0; i < N; i++) { const r = i < 420 ? rnd : Math.random; seeds.push([r() * SPAN, r() * TALL, r() * SPAN, 0.35 + r() * 0.5]); }   // the first 420 as before, so the rest of the room keeps its look
     const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3));
     const flakes = new T.Points(geo, new T.PointsMaterial({ map: glowTex, color: "#fff", size: 0.085, transparent: true, depthWrite: false }));
+    flakes.raycast = () => {};
     flakes.frustumCulled = false;
     scene.add(flakes);
-    return { door, sign, update(t, dt) {
+    const wrap = (v, c, span) => c + ((v - c) % span + span * 1.5) % span - span / 2;
+    const roofed = (x, z) => x > -7.5 && x < 8 && z > -4.9 && z < 17.1 && (x > -6 || z < 3) || x > 7 && x < 10 && z > 0.4 && z < 6.7 || x > 7 && x < 14.2 && z > 8.1 && z < 15.9;
+    return { door, sign, update(t, dt, eye, car) {
       door.update(dt);
+      if (eye) { at.copy(eye); sky.position.set(eye.x, 0, eye.z); moon.position.set(eye.x - 30, 15, eye.z - 13); }
       for (let i = 0; i < N; i++) {
-        pos[i * 3 + 1] -= vel[i] * dt;
-        pos[i * 3 + 2] += Math.sin(t * 0.7 + i) * 0.12 * dt;
-        if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 6;
+        const s = seeds[i]; s[1] -= s[3] * dt; if (s[1] < 0) s[1] += TALL;
+        const x = wrap(s[0] + Math.sin(t * 0.3 + i) * 0.35, at.x, SPAN), z = wrap(s[2] + Math.sin(t * 0.7 + i) * 0.17, at.z, SPAN);
+        const up = LAND.height(x, z) + s[1]; pos[i * 3] = x; pos[i * 3 + 1] = roofed(x, z) || car && s[1] < 2.2 && Math.abs(x - at.x) < 7 && car.covers(x, up, z) ? -99 : up; pos[i * 3 + 2] = z;
       }
       geo.attributes.position.needsUpdate = true;
     } };
   }
 
   function gravitySign(yard, snow) {
-    const g = new T.Group(); yard.add(g); g.position.set(-6.3, -0.08, 6.4); g.rotation.y = Math.PI - 0.12;   // faces the doors
+    const g = new T.Group(); yard.add(g); g.position.set(-4.8, -0.08, 19); g.rotation.y = -2.55;   // at the missing piece of ground, facing the yard
     const wood = mat("#6b4530", { emissive: "#3a2418" });
     for (const s of [-1, 1]) box(g, 0.1, 1.75, 0.1, wood, s * 0.56, 0.85, -0.05, false);
     box(g, 1.44, 1.16, 0.07, wood, 0, 1.14, 0.02, false);
@@ -224,7 +207,7 @@
     }) }), 0, 1.14, 0.06, false);
     const cap = ball(g, 0.5, snow("#eef3ff"), 0, 1.74, 0, 10); cap.scale.set(1.5, 0.14, 0.2); cap.castShadow = false;
     g.userData.live = true;
-    return { group: bake(g), spot: new T.Vector3(-6.3, 1.1, 6.4) };
+    return { group: bake(g), spot: new T.Vector3(-4.8, 1.1, 19) };
   }
 
   function snowman(p, snow, x, z, s, scarf, hat) {
@@ -260,7 +243,7 @@
     const c = document.createElement("canvas"); c.width = 192; c.height = 108;
     const g = c.getContext("2d");
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
-    add(scene, new T.PlaneGeometry(2.74, 1.54), new T.MeshBasicMaterial({ map: tex }), x, 1.72, z + 0.15, false);
+    add(scene, new T.PlaneGeometry(2.74, 1.54), new T.MeshBasicMaterial({ map: tex, color: new T.Color(1.15, 1.25, 1.1) }), x, 1.72, z + 0.15, false);
 
     // Static hearth behind the flames.
     const back = document.createElement("canvas"); back.width = 192; back.height = 108;
@@ -377,7 +360,7 @@
 
     // Floor lamp
     cyl(scene, 0.16, 0.18, 0.04, dark, -2.3, 0.02, 2.05, 12); cyl(scene, 0.018, 0.018, 1.5, mat("#c9a24b"), -2.3, 0.77, 2.05, 6);
-    cyl(scene, 0.16, 0.26, 0.32, mat("#ffe3b0", { emissive: "#ffb35c", emissiveIntensity: 0.75 }), -2.3, 1.62, 2.05, 12).castShadow = false;
+    cyl(scene, 0.16, 0.26, 0.32, mat("#ffe3b0", { emissive: "#ffb35c", emissiveIntensity: 1.5 }), -2.3, 1.62, 2.05, 12).castShadow = false;
 
     // Bookshelf on the east wall
     const bs = new T.Group(); scene.add(bs); bs.position.set(4.78, 0, 0.65); bs.rotation.y = -Math.PI / 2;
@@ -410,13 +393,6 @@
       const r = add(sb, new T.ConeGeometry(0.18, 0.15, 4), mat("#f4f7ff"), x, 0.96 + h, 0); r.rotation.y = Math.PI / 4;
       box(sb, 0.06, 0.07, 0.01, new T.MeshBasicMaterial({ color: "#ffd884" }), x, 0.885 + h * 0.5, 0.095, false);
     });
-
-    // Inside door on the south wall
-    const d = new T.Group(); scene.add(d); d.position.set(-1.7, 0, 3.96); d.rotation.y = Math.PI;
-    box(d, 1.12, 2.3, 0.08, cream, 0, 1.15, 0, false); box(d, 0.94, 2.18, 0.1, mat("#7d5239"), 0, 1.09, 0.01, false);
-    for (const y of [0.6, 1.55]) box(d, 0.66, 0.72, 0.03, mat("#6b4530"), 0, y, 0.07, false);
-    ball(d, 0.04, mat("#d6b25e"), 0.37, 1.05, 0.11, 8).castShadow = false;
-    wreath(d, 0, 1.6, 0.12, 0.24);
 
     // Plant in the corner
     cyl(scene, 0.24, 0.18, 0.42, mat("#e8dcc6"), -4.4, 0.21, 3.35, 10).castShadow = false;
@@ -1007,7 +983,7 @@
     });
     const bulbs = lights.map((list, i) => {
       const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(list, 3));
-      const m = new T.PointsMaterial({ map: glowTex, color: ["#ffd27a", "#ff7a6b", "#8fd8ff", "#ffe9b8"][i], size: 0.2, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+      const m = new T.PointsMaterial({ map: glowTex, color: new T.Color(["#ffd27a", "#ff7a6b", "#8fd8ff", "#ffe9b8"][i]).multiplyScalar(1.8), size: 0.2, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
       g.add(new T.Points(geo, m));
       return m;
     });
@@ -1122,42 +1098,113 @@
     const chair = officeChair(scene);
     frames(scene, cfg.walls);
     const tr = tree(scene, cfg.topperImage);
+
+    // Moonlight has its own shadows: these only exist for the moon, so the warm light indoors passes as before.
+    const moon = new T.DirectionalLight("#9fbcff", 1.25);
+    const moonOnly = o => {
+      o.castShadow = true;
+      o.onBeforeShadow = (r, ob, c, from, geo) => { if (from !== moon.shadow.camera) geo.setDrawRange(0, 0); };
+      o.onAfterShadow = (r, ob, c, from, geo) => geo.setDrawRange(0, Infinity);
+    };
+    door.leaves.forEach(l => l.traverse(o => { if (o.isMesh && !o.material.transparent) moonOnly(o); }));
+    const house = window.buildHouse(scene, { mat, add, box, cyl, ball, canvasTex, glowTex, bake, wreath, floor, moonOnly, patio: DOOR }), { front, back } = house;
     bake(scene);
 
-    const hemi = new T.HemisphereLight("#ffe9d2", "#5b3a3a", 1.25); scene.add(hemi);
+    const hemi = new T.HemisphereLight("#ffe6cf", "#6b4442", 1); scene.add(hemi);
     const key = new T.DirectionalLight("#ffdfb8", 1.1);
-    key.position.set(-1.5, 6, 3.5); key.castShadow = true;
+    key.position.set(0.5, 6, 9.5); key.target.position.set(2, 0, 6); scene.add(key.target); key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
-    Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 14 });
+    Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11.5, bottom: -11.5, near: 0.1, far: 17 });
     scene.add(key);
-    const fireLight = new T.PointLight("#ff8a3c", 9, 7); fireLight.position.set(-0.6, 1.3, -3.0); scene.add(fireLight);
+    moon.position.set(-12, 10.5, -1.5); moon.target.position.set(-2, 0, 5); scene.add(moon, moon.target); moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0008; moon.shadow.normalBias = 0.03; moon.shadow.radius = 3;
+    Object.assign(moon.shadow.camera, { left: -19, right: 19, top: 19, bottom: -14, near: -4, far: 42 });
+    const fireLight = new T.PointLight("#ff9a4a", 8, 7.5); fireLight.position.set(-0.6, 1.15, -3.05); scene.add(fireLight);
+    fireLight.castShadow = true; fireLight.shadow.mapSize.set(512, 512); fireLight.shadow.bias = -0.004; fireLight.shadow.normalBias = 0.04; fireLight.shadow.radius = 3; fireLight.shadow.camera.near = 0.1;
     const lamp = new T.PointLight("#ffbf73", 5, 5.5); lamp.position.set(-2.3, 1.75, 2.05); scene.add(lamp);
     const treeLight = new T.PointLight("#ffd08a", 4.5, 5); treeLight.position.set(2.2, 1.7, -1.3); scene.add(treeLight);
+    // Real lamps are costly, so five of them are shared: they go where you can see them, fading out and in. [colour, power, reach, x, y, z]
+    const LAMPS = {
+      hallWest: ["#ffc07a", 5, 4.6, -1.7, 2.1, 5.1], hallEast: ["#ffc07a", 6.5, 5.6, 4.3, 2.1, 5.1], kitchen: ["#ffd09a", 6.5, 6.5, -1.7, 2.45, 8], backPorch: ["#ffb765", 7, 6, -6.2, 2.15, -1.2],
+      frontPorch: ["#ffb765", 8, 6.5, 8.3, 2.1, 4.2], gate: ["#ffc98a", 6, 6.5, 12.2, 1.6, 17.05], rear: ["#ffc98a", 5, 6, -13.4, 2.1, 5.1], street: ["#ffc07a", 26, 13, 21.2, 2.5, 5.4], drive: ["#ffd09a", 15, 9, 16.2, 2.1, 12],
+      bath: ["#ffe6c2", 5, 4, 6.2, 2.2, 2.6], tub: ["#ffe0b8", 5, 4, 6.2, 2.2, -0.2],
+      utility: ["#fff0d8", 4.5, 4.2, 6.2, 1.75, 14.3],
+      loft: ["#ffb068", 7, 7.5, 2.6, 5.5, 10], screen: ["#8fa4ff", 5, 6, 1.9, 4.5, 7.5],
+      wing: ["#ffc98c", 8.5, 7, 4.9, 2.2, 9.3], garage: ["#fff0d2", 10, 8.5, 9.3, 1.55, 11.3], head: ["#eef3ff", 15, 12, 0, 0, 0], small: ["#ffcf94", 5.5, 5, 3.4, 2.2, 14.5], master: ["#ffc68a", 9, 7.5, -2.9, 2.2, 12.5], ensuite: ["#ffe6c6", 5.5, 4.4, 0.2, 2.2, 14.4],
+    };
+    const inner = { ...house.doors, side: house.gates.side, rear: house.gates.rear }, pool = Array.from({ length: 5 }, () => { const l = new T.PointLight("#fff", 0, 5); scene.add(l); return { l, name: null, k: 0 }; });
+    function visible(x, z, y = 0) {                             // which lamps matter from here, most important first
+      if (y > 3.9 && x > -1.6 && x < 7.1 && z > 6.5 && z < 12.7) return ["loft", "screen", "wing"];
+      if (PLAN.inUtility(x, z)) return ["utility", ...(inner.utility.open ? ["garage"] : [])];
+      if (PLAN.inGarage(x, z)) return ["garage", ...(inner.utility.open ? ["utility"] : []), ...(inner.garage.open ? ["wing"] : []), "drive"];
+      if (!PLAN.inHouse(x, z)) return x > 12.8 || x > 7 && z < 9 ? ["street", "drive", "frontPorch", "gate", "garage"] : z > 15 && x > -4 ? ["gate", "small", "ensuite", "drive"] : ["backPorch", "rear", "kitchen", "master", "hallWest"];
+      if (x > 5.2 && z < 4.1) return z > 1.2 ? ["bath", ...(inner.tub.open ? ["tub"] : []), ...(inner.bath.open ? ["hallEast"] : [])] : ["tub", ...(inner.tub.open ? ["bath"] : [])];
+      if (z < 4.1) return ["hallWest", "kitchen", "backPorch", "hallEast"];
+      if (z < 6.1) return ["hallWest", "hallEast", "kitchen", x > 0.5 ? "frontPorch" : "backPorch", ...(inner.bath.open ? ["bath"] : []), ...(inner.hall.open ? ["wing"] : [])];
+      if (x < 1.9 && z < 10.3) return ["kitchen", "hallWest", "hallEast", "backPorch"];
+      if (x > 2.9 && z < 12.7) return ["wing", ...(z > 9 ? ["loft"] : []), ...(inner.hall.open ? ["hallEast"] : []), ...["garage", "small", "master"].filter(n => inner[n].open)];
+      if (x > -1.3 && x < 1.7 && z > 12.7) return ["ensuite", ...(inner.ensuite.open ? ["master"] : [])];
+      return x > 1.7 && z > 12.7 ? ["small", ...(inner.small.open ? ["wing"] : [])] : ["master", ...(inner.ensuite.open ? ["ensuite"] : []), ...(inner.master.open ? ["wing"] : [])];
+    }
+    function lamps(x, z, y, k, dt) {
+      const auto = house.car; if (auto.driving) { const n = auto.nose; LAMPS.head.splice(3, 3, n.x, n.y, n.z); for (const p of pool) if (p.name === "head") p.l.position.copy(n); }   // headlights
+      const want = [...(auto.driving ? ["head"] : []), ...visible(x, z, y)].slice(0, pool.length), first = pool.every(p => !p.name);
+      for (const p of pool) {
+        const stay = want.includes(p.name); p.k = Math.max(0, Math.min(1, p.k + (stay ? dt : -dt) * 4));
+        if (!stay && p.k === 0) {
+          p.name = want.find(n => !pool.some(q => q.name === n)) || null;
+          if (p.name) { const [c, , reach, a, b, d] = LAMPS[p.name]; p.l.color.set(c); p.l.distance = reach; p.l.position.set(a, b, d); if (first) p.k = 1; }
+        }
+        p.l.intensity = p.name ? LAMPS[p.name][1] * p.k * k : 0;
+      }
+    }
 
     const obstacles = [                                  // x0, z0, x1, z1
       [-2.1, -4, 0.9, -3.4], [-2.0, 0.72, 0.8, 1.8], [-1.35, -1.25, 0.15, -0.45], [-3.85, 1.15, -2.65, 2.35],
       [-2.5, 1.85, -2.1, 2.25], [4.5, -0.25, 5, 1.55], [-4.7, -4, -2.5, -3.46], [1.4, 3.13, 3.8, 4], [2.38, 2.42, 3.06, 3.13], [4.12, 3.15, 5, 4], [-4.75, 3.0, -4.05, 3.7],
       [-5.95, -3.9, -5, -2.7], [-5.95, 0.3, -5, 1.5],    // the open door leaves
-      [-8.35, -3.25, -7.65, -2.55], [-10.1, -5.4, -9.1, -4.4], [-7.85, -0.85, -7.35, -0.35], [-6.9, 6.3, -5.7, 6.5],   // snowmen and the sign
+      ...[[-8.35, -3.25, -7.65, -2.55], [-10.1, -5.4, -9.1, -4.4], [-7.85, -0.85, -7.35, -0.35]].map(o => Object.assign(o, { kind: "snowman" })), [-5.35, 18.55, -4.3, 19.45],   // snowmen and the sign
+      ...house.obstacles,
     ];
+    // Where you can stand indoors: living room, openings, hall, kitchen.
+    const ROOMS = [[-4.6, -3.6, 4.6, 3.6], [PLAN.arch.a + 0.3, 3.5, PLAN.arch.b - 0.3, 6.7], [-4.6, 4.5, 6.6, 5.7], [-4.6, 6.5, 1.45, 9.9],
+      [3.32, 6.5, 6.68, 12.3], [2.1, 13.1, 4.7, 15.9], [-4.6, 10.7, -1.68, 15.9], [-1.8, 10.7, 2.5, 12.3], [-0.9, 13.1, 1.3, 15.9], [7.55, 9, 13.2, 15.05], [5.5, 1.6, 6.72, 3.7], [5.5, -1.4, 6.72, 0.8], [5.5, 13.1, 6.72, 15.6]];   // second hallway, bedrooms, garage, bathroom, utility closet
+    const UP = window.LOFT_PLAN, hits = (list, x, z) => list.some(o => x > o[0] - R && x < o[2] + R && z > o[1] - R && z < o[3] + R);   // stairs and loft, see loft.js
+    // Hundreds of trees and posts: sorted into squares of 2 by 2 metres, so only the close ones are checked
+    const squares = new Map(), key2 = (i, j) => i * 1000 + j, gates = [inner.side, inner.rear];
+    for (const o of obstacles) for (let i = Math.floor((o[0] - 0.3) / 2); i <= Math.floor((o[2] + 0.3) / 2); i++) for (let j = Math.floor((o[1] - 0.3) / 2); j <= Math.floor((o[3] + 0.3) / 2); j++) { const k = key2(i, j); if (!squares.has(k)) squares.set(k, []); squares.get(k).push(o); }
+    const nearby = (x, z) => { const list = squares.get(key2(Math.floor(x / 2), Math.floor(z / 2))); return !!list && hits(list, x, z); };
+    const through = (d, x, a, b, z) => d.passable && x > a && x < b && z > PLAN.door.a + (d === front ? 0.28 : 0.34) && z < PLAN.door.b - (d === front ? 0.34 : 0.28);
     const R = 0.28;
     let dim = 0, alarm = 0, whirl = 0;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // The alarm only recolours the lights that are already there.
     const RED = new T.Color("#ff1408"), alarmed = [hemi.color, hemi.groundColor, key.color, lamp.color, treeLight.color].map(c => [c, c.clone()]);
     return {
-      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, sign, picture, elf,
+      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, front, back, inner, car: house.car, inGarage: PLAN.inGarage, ground: (x, z, g = 0) => UP.ground(x, z, g) ?? PLAN.ground(x, z), inHouse: PLAN.inHouse, landing: UP.landing, wooden: PLAN.wooden, sign, picture, elf,
       screen: { center: new T.Vector3(2.7, 1.09, 3.7235), w: 0.658, h: 0.368 },   // the middle monitor, which faces -z
-      offMap: (x, z) => (Math.abs(x) > ROOM.x + 0.2 || Math.abs(z) > ROOM.z + 0.2) && (x > LAND.x1 || z > LAND.z1),
+      // Everything near here that can stop the car
+      solids(x, z) {
+        const list = new Set([...house.walls, ...[...gates, inner.overhead].filter(d => !d.passable).map(d => d.bar)]), a = Math.floor(x / 2), b = Math.floor(z / 2);
+        for (let i = a - 2; i <= a + 2; i++) for (let j = b - 2; j <= b + 2; j++) for (const o of squares.get(key2(i, j)) || []) list.add(o); return [...list];
+      },
+      shakeTree: house.shakeTree,
+      offMap: (x, z) => !PLAN.walls(x, z) && LAND.empty(x, z),
       // `loose`: walking by hand, which nothing stops at the end of the ground. Click-to-walk stays on it.
-      blocked(x, z, loose) {
-        const indoors = Math.abs(x) <= ROOM.x - 0.4 && Math.abs(z) <= ROOM.z - 0.4;
-        const doorway = door.passable && x < -ROOM.x + 0.5 && x > -6.3 && z > DOOR.z0 + 0.34 && z < DOOR.z1 - 0.34;
-        const house = Math.abs(x) < ROOM.x + 0.5 && Math.abs(z) < ROOM.z + 0.5;
-        const outside = !house && x > LAND.x0 && z > LAND.z0 && (loose || x < LAND.x1 - 0.3 && z < LAND.z1 - 0.3);
+      // Are you on the stairs or in the loft? Hills outside can be just as high.
+      upstairs: (x, z, g) => g > 1.05 && x > -1.6 && x < 7.1 && z > 6 && z < 12.7,
+      blocked(x, z, loose, up) {
+        if (up) return !UP.rects.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) || hits(UP.obstacles, x, z);
+        if (hits(UP.below, x, z)) return true;
+        const indoors = ROOMS.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
+        const doorway = door.passable && x < -ROOM.x + 0.5 && x > -6.3 && z > DOOR.z0 + 0.34 && z < DOOR.z1 - 0.34
+          || through(back, x, -6.3, -ROOM.x + 0.5, z) || through(front, x, PLAN.x1 - 0.5, PLAN.x1 + 1.1, z)
+          || Object.values(inner).some(d => d.passable && x > d.gap[0] && x < d.gap[2] && z > d.gap[1] && z < d.gap[3]);
+        const outside = !PLAN.walls(x, z) && (loose || !LAND.empty(x, z, 0.3));
         if (!indoors && !doorway && !outside) return true;
+        if (doorway && !outside) return false;
         if (Math.hypot(x - TREE.x, z - TREE.z) < 1.85) return true;
-        return obstacles.some(o => x > o[0] - R && x < o[2] + R && z > o[1] - R && z < o[3] + R);
+        return gates.some(d => !d.passable && hits([d.bar], x, z)) || nearby(x, z);
       },
       setDim(v) { dim = v; },                            // 0 = normal room, 1 = darkened for the reveal
       // on: 0 to 1, how far the alarm has taken over. flash: 0 to 1, how bright the red is right now.
@@ -1165,16 +1212,17 @@
         if (!on && !alarm) return;
         alarm = on; alarmed.forEach(([c, normal]) => c.copy(normal).lerp(RED, on)); this.flash = flash;
       },
-      update(t, dt) {
-        yard.update(t, dt); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
+      update(t, dt, eye) {
+        yard.update(t, dt, eye, house.car); house.update(t, dt, eye); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
         const k = 1 - dim * 0.72;
-        hemi.intensity = 1.25 * k; key.intensity = 1.1 * k; lamp.intensity = 5 * k; treeLight.intensity = 4.5 * k;
+        hemi.intensity = 0.95 * k; key.intensity = 0.9 * k; lamp.intensity = 7 * k; treeLight.intensity = 5.5 * k; moon.intensity = 1.25 * k;
+        const ex = eye ? eye.x : 0; lamps(ex, eye ? eye.z : 0, eye ? eye.y : 0, k, dt);
         if (alarm) {
           const f = this.flash;
           hemi.intensity *= 1 + alarm * (f * 2.6 - 0.65); key.intensity *= 1 - alarm * 0.8; lamp.intensity *= 1 + alarm * (f * 2 - 0.7); treeLight.intensity *= 1 + alarm * (f - 0.7);
         }
         if (elf) { const spell = elf.root.children[1]; whirl += alarm * dt * 5; spell.scale.setScalar(1 + alarm * 1.1); if (!calm) spell.rotation.z += whirl; }
-        fireLight.intensity = (8.5 + Math.sin(t * 11) * 0.9 + Math.sin(t * 17.3) * 0.7) * k;
+        fireLight.intensity = (8 + Math.sin(t * 11) * 0.9 + Math.sin(t * 17.3) * 0.6) * k;
         tr.bulbs.forEach((m, i) => { m.opacity = 0.55 + 0.45 * Math.sin(t * 1.7 + i * 1.57); });
       },
       glowTex, canvasTex, mat, bake,

@@ -47,7 +47,7 @@ window.GAME_CONFIG = {
     north2: "assets/walls/portrait2.webp",   // between the TV and the tree
     west1:  "assets/walls/fox.svg",            // beside the glass door
     east1:  { image: "assets/walls/strawberry.svg", glow: true },   // beside the bookshelf
-    south1: null,   // between the desk and the inside door
+    south1: null,   // between the desk and the hall
     south2: "assets/walls/portrait6.webp",
     south3: "assets/walls/portrait7.webp",
   },
@@ -55,6 +55,12 @@ window.GAME_CONFIG = {
   /* ---- Left (upright) monitor on the desk ----
      Shown in the messages area. "" uses the made-up chat. */
   leftMonitor: "assets/desk/left-monitor.webp",
+
+  /* ---- Graphics ----
+     "auto" : soft shadows and glow, dropped by itself on a slow device
+     "high" : always on
+     "low"  : always off */
+  graphics: "auto",
 
   /* ---- The computer ----
      The web page that opens on the middle monitor when you sit down. "" turns it off.

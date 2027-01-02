@@ -20,6 +20,10 @@
 </section>
 
 <canvas id="fx" aria-hidden="true"></canvas>
+<div id="pedals" aria-label="Driving">
+  <div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyD" aria-label="Right">▶</button></div>
+  <div><button data-key="KeyC" aria-label="Change the view">View</button><button data-key="KeyS" aria-label="Brake and reverse">▼</button><button data-key="KeyW" aria-label="Go">▲</button></div>
+</div>
 <p id="hint" role="status">Loading</p>
 <button id="action" hidden>Pick up the present</button>
 <button id="leave" hidden>Keep exploring</button>
@@ -31,12 +35,20 @@
 <script src="config.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="js/logic.js"></script>
+<script src="js/gags.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/animated.js"></script>
 <script src="js/topper.js"></script>
 <script src="js/elf.js"></script>
+<script src="js/land.js"></script>
+<script src="js/house.js"></script>
+<script src="js/car.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/loft.js"></script>
 <script src="js/room.js"></script>
 <script src="js/present.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/post.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

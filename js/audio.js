@@ -1,6 +1,6 @@
 /* Quiet effects, all generated in the browser. There are no sound files. */
 (function () {
-  let ctx, master, noise, fireGain, muted = false, nextPop = 0;
+  let ctx, master, noise, fireGain, muted = false, nextPop = 0, gags, motor;
 
   function start() {                                     // browsers require a click or key first
     if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
@@ -15,6 +15,7 @@
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noise; s.loop = true; f.type = "lowpass"; f.frequency.value = 260; g.gain.value = 0.22;
     s.connect(f).connect(g).connect(fireGain); s.start();
+    gags = window.buildGags(ctx, master);                 // the car, see gags.js
   }
 
   function hiss(when, len, freq, vol, q = 1, to = freq, out = master) {
@@ -59,6 +60,14 @@
     start,
     play(name) { if (ctx && !muted) sounds[name](ctx.currentTime + 0.005); },
     toggle() { muted = !muted; if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.5, ctx.currentTime, 0.03); return muted; },
+    crash(kind, force) { return ctx && !muted ? gags.crash(kind, force) : null; },
+    horn() { if (ctx && !muted) gags.horn(); },
+    holler() { if (ctx && !muted) gags.holler(); },
+    drive(speed) {                                       // the electric hum, 0 to stop
+      if (!ctx || !motor && !speed) return;
+      if (!motor) { const g = ctx.createGain(), o = ["triangle", "sine"].map(type => { const q = ctx.createOscillator(); q.type = type; q.connect(g); q.start(); return q; }); g.gain.value = 0; g.connect(master); motor = { g, o }; }
+      const v = Math.abs(speed), now = ctx.currentTime; motor.g.gain.setTargetAtTime(v > 0.1 ? 0.012 + v * 0.0022 : 0, now, 0.08); motor.o[0].frequency.setTargetAtTime(95 + v * 34, now, 0.06); motor.o[1].frequency.setTargetAtTime(192 + v * 71, now, 0.06);
+    },
     fire(level) {                                        // called every frame, louder near the TV
       if (!ctx || ctx.state !== "running") return;
       const now = ctx.currentTime;

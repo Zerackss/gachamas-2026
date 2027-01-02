@@ -14,9 +14,12 @@ Refreshing the page starts over.
 | Look | Drag, or left/right arrows | Drag |
 | Walk | WASD, up/down arrows, or click where to go | Tap where to go |
 | Jump | Space | |
+| Open any other door | Walk up to it, then click, or E | Tap |
 | Pick up and unwrap | Click, or E | Tap |
 | Pet the cat | Walk up to it, then click, or E | Tap |
 | Sit in the office chair | Walk up to it, then click, or E. Move or E to stand up | Tap |
+| Get in the car | Open the driver's door in the garage, then click the seat, or E. E to get out | Tap |
+| Drive | WASD or arrows. Space to honk, C for the outside view, R to put the car back in the garage | Hold the arrows, tap the screen to honk |
 | Open the glass doors and go outside | Walk up to them, then click, or E | Tap |
 | Poke the elf mage | Stand right in front of her, then click, or E | Tap |
 | Turn the present | Drag | Drag |
@@ -30,6 +33,7 @@ Everything is in [`config.js`](config.js):
 - **Rates**: relative numbers. `rate: 0` shows a gift in the reel but it cannot win, except a 5 star gift at 89 pity.
 - **Random or fixed**: `mode: "random"` uses the rates. `mode: "fixed"` always lands on `fixedGift`.
 - **Pity**: `startingPity` (0 to 89) is where the first draw in a browser starts. At 89 the draw ignores the rates and every 5 star gift has the same chance. `countPity: false` keeps the number where you set it instead of counting up.
+- **Graphics**: `graphics` is `"auto"`, `"high"` or `"low"`. Auto turns the soft shadows and glow off by itself on a slow device.
 - **Reel length**: `reelSeconds`.
 - **Walls**: seven frames. The placeholder numbers 1 to 7 follow the order in `config.js`.
 - **Animated pictures**: animated GIF and WebP files work for gifts, walls and the topper. Just use the file.
