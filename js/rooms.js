@@ -13,7 +13,7 @@
 
   window.furnishRooms = function (h) {
     const { T, PLAN, GARAGE, LOW, STEPS, out, mat, add, box, cyl, ball, canvasTex, snow, bright, wall, casing, solids, floor, rail, lantern, white, wood, dark, brass, steel, black, plank } = h;
-    let house = h.house, auto;
+    let house = h.house, auto, piano;
     const { low, wing, inner, bedWindow, smallWindow, wingWindow, bathWindow, tubWindow, ensuiteWindow } = PLAN, lid = mat("#efe2cb"), cream = mat("#f4ead8"), FULL = { y0: -1, y1: 9 };
     const at = (x, z, turn = 0, y = 0) => { const g = new T.Group(); house.add(g); g.position.set(x, y, z); g.rotation.y = turn; return g; };
     const flat = (x0, z0, x1, z1, m, y = 0) => { const o = add(house, new T.PlaneGeometry(x1 - x0, z1 - z0), m, (x0 + x1) / 2, y, (z0 + z1) / 2, false); o.rotation.x = -Math.PI / 2; return o; };
@@ -59,7 +59,7 @@
 
     corridor(); small(); master(); ensuite(); bathroom(); out(g => { const keep = house; house = g; garage(); house = keep; });
     const drum = utility();
-    return { car: auto, update(t) { drum.rotation.z = Math.sin(t * 0.5) > -0.75 ? -t * 3.2 : drum.rotation.z; } };
+    return { car: auto, piano, update(t) { drum.rotation.z = Math.sin(t * 0.5) > -0.75 ? -t * 3.2 : drum.rotation.z; } };
 
     // ---------- the hallway behind the garage ----------
     function corridor() {
@@ -88,8 +88,7 @@
       for (const [x, k, r] of [[-0.55, "#e6b34d", 0.25], [0.54, "#3f6f63", -0.2]]) { const p = box(s, 0.34, 0.32, 0.11, mat(k), x, 0.62, -0.1); p.rotation.set(-0.3, r, 0); } box(s, 0.2, 0.03, 0.15, mat("#46647d"), 0.1, 0.5, 0.06).rotation.y = 0.4;
       const o = add(house, new T.CircleGeometry(0.8, 28), mat("#c98b43"), 5.55, 0.012, 7.9, false); o.rotation.x = -Math.PI / 2; const i2 = add(house, new T.CircleGeometry(0.66, 28), mat("#f0e4cc"), 5.55, 0.017, 7.9, false); i2.rotation.x = -Math.PI / 2; const i3 = add(house, new T.CircleGeometry(0.4, 24), mat("#8f2f3a"), 5.55, 0.022, 7.9, false); i3.rotation.x = -Math.PI / 2;
       // Upright piano
-      const p = at(5.31, 6.49); box(p, 1.4, 1.12, 0.3, wood, 0, 0.58, -0.1); box(p, 1.46, 0.05, 0.36, dark, 0, 1.16, -0.09); box(p, 1.4, 0.1, 0.34, wood, 0, 0.66, 0.16); for (const x of [-0.66, 0.66]) { box(p, 0.08, 0.62, 0.08, wood, x, 0.31, 0.27); box(p, 0.08, 0.16, 0.34, wood, x, 0.76, 0.16); } box(p, 1.24, 0.02, 0.2, cream, 0, 0.72, 0.2);
-      for (let i = 0; i < 27; i++) { box(p, 0.003, 0.022, 0.2, black, -0.6 + i * 0.046, 0.721, 0.2, false); if (![2, 6].includes(i % 7)) box(p, 0.022, 0.025, 0.11, black, -0.577 + i * 0.046, 0.735, 0.15, false); }
+      const p = at(5.31, 6.49); box(p, 1.4, 1.12, 0.3, wood, 0, 0.58, -0.1); box(p, 1.46, 0.05, 0.36, dark, 0, 1.16, -0.09); box(p, 1.4, 0.1, 0.34, wood, 0, 0.66, 0.16); for (const x of [-0.66, 0.66]) { box(p, 0.08, 0.62, 0.08, wood, x, 0.31, 0.27); box(p, 0.08, 0.16, 0.34, wood, x, 0.76, 0.16); } piano = window.buildPiano({ T, parent: p, mat });   // the keys, see piano.js
       box(p, 0.5, 0.26, 0.012, cream, 0, 0.94, 0.065).rotation.x = -0.15; for (let i = 0; i < 4; i++) box(p, 0.42, 0.005, 0.014, mat("#8a8478"), 0, 0.86 + i * 0.05, 0.08 - i * 0.006, false); lampOn(p, -0.5, 1.185, -0.08, "#3f8f7a"); for (let i = 0; i < 5; i++) { const g2 = cyl(p, 0, 0.05 + (i % 2) * 0.015, 0.16 + (i % 2) * 0.05, mat("#2f6e4e"), 0.18 + i * 0.1, 1.28, -0.1 + (i % 2) * 0.06, 7); g2.castShadow = false; }
       const st = at(5.31, 7.02, Math.PI / 2); box(st, 0.34, 0.07, 0.46, mat("#8f2f3a"), 0, 0.47, 0); for (const x of [-0.13, 0.13]) for (const z of [-0.18, 0.18]) box(st, 0.045, 0.44, 0.045, dark, x, 0.22, z);
     }

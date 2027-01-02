@@ -556,7 +556,7 @@
     return {
       // What stops the car: the outside of the house, both porches, the garage walls and the steps inside it
       walls: [[-5.25, -4.25, 7.25, 16.45], [7.2, 8.5, 13.65, 8.72], [7.2, 15.28, 13.65, 15.5], [13.5, 8.5, 13.68, 9.7], [13.5, 14.3, 13.68, 15.5], [7.2, 9.36, 9.5, 10.54], [7.2, 0.8, 9.6, 6.3], [7.45, 6.3, 8.95, 7.5], [-7.15, -4.15, -5.25, 2.65], [-5.95, 4.45, -5.25, 5.75]].map(o => Object.assign(o, { kind: "house" })),
-      front: frontDoor, back: backDoor, doors, gates: land.gates, car: rooms.car, shakeTree: land.shake, road: land.road,
+      front: frontDoor, back: backDoor, doors, gates: land.gates, car: rooms.car, piano: rooms.piano, shakeTree: land.shake, road: land.road,
       obstacles: [                                       // x0, z0, x1, z1
         [-5, 4.2, -4, 4.64], [6, 5.56, 7, 6], [-3.86, 5.66, -2.98, 6], [0.15, 4.2, 1.3, 4.56], [2.3, 4.2, 2.8, 4.55], [5.24, 4.2, 5.52, 4.56],
         [-5, 6.98, -4.34, 10.2], [-5, 9.54, 1.8, 10.2], [-2.92, 7.68, -0.48, 8.52], [0.5, 6.6, 1.5, 8.14], [-4.25, 6.2, -3, 6.64],
@@ -566,8 +566,8 @@
         ...[[7.43, 0.8, 7.6, 6.3], [5.2, 0.8, 7.6, 0.95], [STAIRS.x1, 6.15, 7.6, 6.35], [STAIRS.x1 - 0.02, 6.3, STAIRS.x1 + 0.08, 7.52], [5.2, 6.25, STAIRS.x0 + 0.02, 7.52], [5.2, 1.3, 5.78, 2.7], [6.5, 1.05, 7.3, 1.85], [5.36, 4.12, 5.64, 4.4], [5.36, 5.84, 5.64, 6.12]].map(([a, b, c, d]) => [a + E, b, c + E, d]),
         ...window.ROOM_OBSTACLES, ...land.obstacles,
       ],
-      burn: attic2.burn,
-      update(t, dt, eye) { attic2.show(!!eye && eye.y > 2.7 && (PLAN.inHouse(eye.x, eye.z) || PLAN.atAttic(eye.x, eye.z, eye.y))); film(t, dt, !eye || eye.z > 6.1 && eye.x > -2 && (eye.y > 2.2 || eye.x > 2.9)); frontDoor.update(dt); backDoor.update(dt); for (const k in doors) doors[k].update(dt); steam(t); smoke(t); rooms.update(t); rooms.car.update(dt); land.update(t, dt, eye, rooms.car); },
+      burn: attic2.burn, attic: attic2.door,
+      update(t, dt, eye) { attic2.show(!!eye && eye.y > 2.7 && (PLAN.inHouse(eye.x, eye.z) || PLAN.atAttic(eye.x, eye.z, eye.y)), eye ? eye.z : 0); attic2.door.update(dt); film(t, dt, !eye || eye.z > 6.1 && eye.x > -2 && (eye.y > 2.2 || eye.x > 2.9)); frontDoor.update(dt); backDoor.update(dt); for (const k in doors) doors[k].update(dt); steam(t); smoke(t); rooms.update(t); rooms.car.update(dt); land.update(t, dt, eye, rooms.car); },
     };
   };
 

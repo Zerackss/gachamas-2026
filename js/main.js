@@ -109,6 +109,8 @@
       x: door.spot.x, z: door.spot.z, range: 1.75, pitch: -0.1, get stand() { return { x: outdoors() ? -6.6 : -4.1, z: door.spot.z }; },
       get label() { return door.open ? "Close the doors" : "Open the doors"; }, use: () => { door.toggle(); Sound.play("door"); },
     };
+    const PIANO = { x: 5.31, z: 7.02, range: 1.25, pitch: -0.45, stand: { x: 5.31, z: 7.62 }, label: "Play the piano", use: () => playPiano() };
+    const atPiano = p => p.x > 4.56 && p.x < 6.06 && p.z > 6.2 && p.z < 7.3 && p.y < 1.3;
     const SNOWMAN = {
       x: victim.spot.x, z: victim.spot.z, range: 1.5, pitch: -0.8, stand: { x: -6.55, z: -0.3 }, label: "Bully", ready: () => !victim.broken,
       use: () => { canvas.focus(); victim.bully(); Sound.play("topple"); path = []; facing = SNOWMAN; },
@@ -117,12 +119,12 @@
     const single = (d, name, axis = "z", range = 1.6) => {
       const across = axis === "z" ? "x" : "z", step = range - 0.3;
       return {
-        x: d.spot.x, z: d.spot.z, range, pitch: -0.1, door: d, get stand() { const p = { x: d.spot.x, z: d.spot.z }; p[across] += Math.sign(me[across] - d.spot[across]) * step; return p; },
+        x: d.spot.x, z: d.spot.z, range, pitch: -0.1, door: d, get stand() { const p = { x: d.spot.x, z: d.spot.z }; p[across] += Math.sign(me[across] - d.spot[across]) * step; if (d.up) p.y = d.spot.y; return p; },
         get label() { return `${d.open ? "Close" : "Open"} the ${name}`; }, use: () => { d.toggle(); Sound.play("door"); },
         inWay: () => Math.abs(me[across] - d.spot[across]) < 0.6 && Math.abs(me[axis] - d.spot[axis]) < 0.5,
       };
     };
-    const DOORS = [single(front, "front door"), single(rear, "back door"), ...Object.values(room.inner).map(d => single(d, d.name, d.axis, d.range || 1.35))];
+    const DOORS = [single(front, "front door"), single(rear, "back door"), ...[...Object.values(room.inner), room.attic].map(d => single(d, d.name, d.axis, d.range || 1.35))];
     // The car: its door, and once that is open, the driver's seat.
     const auto = room.car, CARDOOR = {
       door: auto, inWay: () => false, get x() { return auto.spot.x; }, get z() { return auto.spot.z; }, range: 1.45, pitch: -0.5, get stand() { return auto.stand; },
@@ -147,11 +149,11 @@
       get range() { return anger > 0 ? 3.5 : 1.1; }, get label() { return anger > 0 ? "Poke again" : "Poke"; }, get danger() { return anger > 0; },
     };
     const yawTo = p => Math.atan2(-(p.x - me.x), -(p.z - me.z));
-    const reach = o => (o !== PRESENT || !drawn) && (!o.ready || o.ready()) && !(o.door?.open && o.inWay()) && !(upstairs() && me.g > 1.3) && Math.hypot(me.x - o.x, me.z - o.z) < o.range;
+    const reach = o => (o !== PRESENT || !drawn) && (!o.ready || o.ready()) && !(o.door?.open && o.inWay()) && !!o.door?.up === (upstairs() && me.g > 1.3) && Math.hypot(me.x - o.x, me.z - o.z) < o.range;
     const facingIt = o => Math.cos(yawTo(o) - me.yaw);
     // What can be used from here, or undefined. Between two things, it is the one you are looking at.
     // Nothing while the snowman is falling, so a second press does not shut the doors.
-    const near = () => victim.falling ? undefined : [PRESENT, CAT, CHAIR, DRIVER, DOOR, SNOWMAN, ...DOORS, ...(room.elf ? [ELF] : [])].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
+    const near = () => victim.falling ? undefined : [PRESENT, CAT, CHAIR, PIANO, DRIVER, DOOR, SNOWMAN, ...DOORS, ...(room.elf ? [ELF] : [])].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
     const view = (pos, quat) => {                        // where the camera is when standing at `me`
       pos.set(me.x, 1.55 + me.g + me.y + (calm ? 0 : Math.sin(me.bob * 7.4) * 0.018), me.z); quat.setFromEuler(new T.Euler(me.pitch, me.yaw, 0, "YXZ"));
     };
@@ -241,14 +243,15 @@
     const onTower = p => Math.abs(p.x - cat.tower.position.x) < 0.42 && Math.abs(p.z - cat.tower.position.z) < 0.4 && p.y > 0.05 && p.y < 1.6;
     const solid = e => cast(e, scene.children).filter(h => !h.object.isSprite && !h.object.isPoints && visible(h.object));
     // The cat, chair, doors, sign or snowman under the pointer, if any.
-    const itemAt = h => !h ? null : onTower(h.point) ? CAT : inside(h.object, chair.group) ? CHAIR : auto.holds(h.point) ? DRIVER : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : !victim.broken && inside(h.object, victim.group) ? SNOWMAN : room.elf && inside(h.object, room.elf.root) ? ELF : DOORS.find(o => inside(h.object, o.door.group)) || null;
+    const itemAt = h => !h ? null : onTower(h.point) ? CAT : atPiano(h.point) ? PIANO : inside(h.object, chair.group) ? CHAIR : auto.holds(h.point) ? DRIVER : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : !victim.broken && inside(h.object, victim.group) ? SNOWMAN : room.elf && inside(h.object, room.elf.root) ? ELF : DOORS.find(o => inside(h.object, o.door.group)) || null;
     let drag = null, hovered = 0;
     canvas.addEventListener("pointerdown", e => {
-      Sound.start(); if (drag) return;
+      Sound.start(); if (state === "piano") { try { canvas.setPointerCapture(e.pointerId); } catch {} return finger(e); } if (drag) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
       try { canvas.setPointerCapture(e.pointerId); } catch {}
     });
     canvas.addEventListener("pointermove", e => {
+      if (state === "piano") { if (fingers.has(e.pointerId)) finger(e); return; }
       if (!drag) {
         if (e.pointerType === "mouse" && state === "room" && performance.now() - hovered > 70) hovered = performance.now(), canvas.classList.toggle("point", !drawn && !!cast(e, [present.root]).length || !!itemAt(solid(e)[0]));
         return;
@@ -263,6 +266,7 @@
       } else if (state === "unwrap") present.turn(dx * 0.009);
     });
     const release = (e, tapped) => {
+      if (fingers.has(e.pointerId)) { key(e.pointerId, null); fingers.delete(e.pointerId); }
       if (!drag || e.pointerId !== drag.id) return;
       const wasTap = tapped && drag.far < 7; drag = null;
       if (wasTap) tap(e);
@@ -297,6 +301,12 @@
         if (e.code === "Space") Sound.horn(); else if (e.code === "KeyC") chase = !chase; else if (e.code === "KeyR" && !drive.falling) { drive.reset(); me.yaw = ahead(); me.pitch = -0.2; Sound.play("pickup"); } else if (e.code === "KeyE" || e.code === "Enter") { e.preventDefault(); leaveCar(); } else keys.add(e.code);
         return;
       }
+      if (state === "piano") {
+        const note = room.piano.noteOf(e.code), by = ["KeyX", "ArrowRight"].includes(e.code) - ["KeyZ", "ArrowLeft"].includes(e.code);
+        if (e.code !== "Tab") e.preventDefault(); if (e.repeat) return;
+        if (e.code === "Escape" || e.code === "Enter") leavePiano(); else if (e.code === "Space") Sound.piano?.pedal(true); else if (by) room.piano.octave(by); else if (note !== null) key(e.code, note);
+        return;
+      }
       if (state === "fly") { if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault(); keys.add(e.code); return; }
       const go = e.code === "KeyE" || e.code === "Enter";
       if (["Space", "Enter"].includes(e.code) && document.activeElement?.tagName === "BUTTON") return;   // the button handles it
@@ -307,9 +317,9 @@
       if (state === "sit" && !e.repeat && ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown"].includes(e.code)) standUp();
       keys.add(e.code);
     });
-    addEventListener("keyup", e => keys.delete(e.code));
-    addEventListener("blur", () => keys.clear());
-    $("action").addEventListener("click", () => { Sound.start(); if (state === "room") near()?.use(); else if (state === "drive") { leaveCar(); canvas.focus(); } else if (state === "computer") logOff(); else standUp(); });
+    addEventListener("keyup", e => { keys.delete(e.code); if (playing.has(e.code)) key(e.code, null); if (state === "piano" && e.code === "Space") Sound.piano?.pedal(false); });
+    addEventListener("blur", () => { keys.clear(); hush(); });
+    $("action").addEventListener("click", () => { Sound.start(); if (state === "room") near()?.use(); else if (state === "drive") { leaveCar(); canvas.focus(); } else if (state === "computer") logOff(); else if (state === "piano") leavePiano(); else standUp(); });
     for (const b of document.querySelectorAll("#pedals button")) {   // held down on a touch screen
       const key = b.dataset.key, up = () => keys.delete(key); b.addEventListener("pointerdown", e => { e.preventDefault(); Sound.start(); if (key === "KeyC") chase = !chase; else { keys.add(key); try { b.setPointerCapture(e.pointerId); } catch {} } }); for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, up);
     }
@@ -450,6 +460,34 @@
       if (!up && seat === 1 && cfg.computerPage) return logOn();
       if (!up && seat === 1 && $("action").hidden) { $("action").textContent = "Stand up"; $("action").hidden = false; }
       if (up && seat === 0) setState("room");
+    }
+
+    // ---------- the piano: the home row is the white keys, the row above it the black ones. Or click and tap them ----------
+    const playing = new Map(), fingers = new Map();      // which key, finger or mouse holds which note
+    let bench = 0, rising = false;                       // 0 = standing, 1 = seated
+    function playPiano() {
+      stopWalking("piano"); Sound.play("sit"); bench = 0; rising = false; Sound.piano?.open();
+      from.pos.copy(camera.position); from.quat.copy(camera.quaternion);
+    }
+    function key(by, note) {
+      const was = playing.get(by) ?? null; if (was === note) return;
+      playing.delete(by); if (was !== null && ![...playing.values()].includes(was)) { room.piano.press(was, false); Sound.piano?.up(was); }
+      if (note === null || rising || bench < 0.5) return;
+      playing.set(by, note); room.piano.press(note, true); Sound.piano?.down(note);
+    }
+    function finger(e) { fingers.set(e.pointerId, true); key(e.pointerId, room.piano.noteAt(cast(e, room.piano.keys)[0])); }
+    function hush() { for (const by of [...playing.keys()]) key(by, null); fingers.clear(); if (state === "piano") Sound.piano?.pedal(false); }
+    function leavePiano() { if (rising) return; hush(); rising = true; room.piano.letters(false); Sound.piano?.close(); Sound.play("sit"); $("action").hidden = true; hint("", 0); canvas.focus(); }
+    function atThePiano(dt) {
+      const touch = matchMedia("(pointer: coarse)").matches, narrow = camera.aspect < 1.2;
+      bench = Math.max(0, Math.min(1, bench + (rising ? -dt : dt) / 1.1)); room.piano.update(dt);
+      to.pos.set(5.31 + (narrow ? room.piano.center() : 0), 1.27, 7.24); to.quat.setFromEuler(new T.Euler(-0.68, 0, 0)); const k = ease(bench);
+      camera.position.lerpVectors(from.pos, to.pos, k); camera.quaternion.slerpQuaternions(from.quat, to.quat, k);
+      if (bench === 1 && !rising && $("action").hidden) {
+        $("action").textContent = "Stand up"; $("action").hidden = false; room.piano.letters(!touch);
+        hint(touch ? "Tap the keys. Slide to run along them." : "The letters on the keys play them. Space is the pedal, Z and X change the octave. Enter to get up.", 12);
+      }
+      if (rising && bench === 0) setState("room");
     }
 
     // ---------- the computer: lean in, a web page sits exactly over the middle monitor, lean back and stand up ----------
@@ -666,20 +704,29 @@
       wasMoving = moving;
     }
     let last = performance.now();
-    renderer.setAnimationLoop(now => {
+    const loop = now => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
       if (resting) return;                               // the page on the monitor gets the whole computer
       const t = now / 1000; busy -= dt;
-      if (state === "room") walk(dt); else if (state === "fly") soar(dt); else if (state === "drive") driveCar(dt); else if (state === "fall") falling(dt); else if (state === "pet") petting(); else if (state === "sit" || state === "stand") sitting(dt); else if (state === "computer") atComputer(dt); else if (state === "dead") dying(dt); else if (state === "leave") leaving(dt); else closeUp(dt);
+      if (state === "room") walk(dt); else if (state === "fly") soar(dt); else if (state === "drive") driveCar(dt); else if (state === "fall") falling(dt); else if (state === "pet") petting(); else if (state === "sit" || state === "stand") sitting(dt); else if (state === "computer") atComputer(dt); else if (state === "piano") atThePiano(dt); else if (state === "dead") dying(dt); else if (state === "leave") leaving(dt); else closeUp(dt);
       if (state === "reel") spin();
       widen(dt); mood(dt); room.update(t, dt, camera.position, state === "drive" || outdoors(), !post); present.update(t, dt, camera.position); effects(dt);
-      Sound.fire(["room", "fly", "pet", "sit", "stand", "fall", "dead", "drive"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : me.g > 2.9 && me.z < 6.6 ? Math.max(0.1, 0.55 - Math.hypot(me.x + 1.4, me.z + 1.6) * 0.07) : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) * (me.z > 6.1 ? 0.3 : me.z > 4 ? 0.5 : 1) : 0.16);
+      Sound.fire(["room", "fly", "pet", "sit", "stand", "fall", "dead", "drive", "piano"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : me.g > 2.9 && me.z < 6.6 ? Math.max(0.1, 0.55 - Math.hypot(me.x + 1.4, me.z + 1.6) * 0.07) : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) * (me.z > 6.1 ? 0.3 : me.z > 4 ? 0.5 : 1) : 0.16);
       shadows(); adapt(dt);
       if (post) post.render(); else renderer.render(scene, camera);
-    });
-    setState("room");
-    const touch = matchMedia("(pointer: coarse)").matches;
-    hint(touch ? "Drag to look around. Tap to walk." : "Drag to look around. Walk with WASD or click where to go. Space to jump.", 9);
-    canvas.focus();
+    };
+    let begun = false;
+    function begin() {
+      if (begun) return; begun = true;
+      last = performance.now(); renderer.setAnimationLoop(loop); setState("room");
+      const touch = matchMedia("(pointer: coarse)").matches;
+      hint(touch ? "Drag to look around. Tap to walk." : "Drag to look around. Walk with WASD or click where to go. Space to jump.", 9);
+      canvas.focus();
+    }
+    // The graphics card gets all its programs ready at once while the page still says Loading. One by one, the first look around would stutter for seconds.
+    renderer.debug.checkShaderErrors = false;            // asking for errors would make it wait for each one
+    view(camera.position, camera.quaternion); renderer.setRenderTarget(post ? post.target : null);
+    const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null);
+    ready.then(begin, begin); setTimeout(begin, 10000);  // never wait for ever
   }
 })();

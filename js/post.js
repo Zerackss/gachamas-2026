@@ -74,6 +74,7 @@
       shade.uniforms.px.value.set(1 / w, 1 / h); pick.uniforms.px.value.set(1 / w, 1 / h); smooth.uniforms.px.value.set(2 / w, 2 / h);
     }
     return {
+      target: main,                                      // what the room is drawn to
       render() {
         resize();
         const auto = renderer.autoClear; renderer.setRenderTarget(main); renderer.render(scene, camera);

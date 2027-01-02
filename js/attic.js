@@ -10,9 +10,10 @@
     const brick = mat("#8a4a42"), brick2 = mat("#9c5a4e"), soot = mat("#1d1413"), red = mat("#a8323a"), cream = mat("#efe2c8"), leather = mat("#6b3a2e"), leather2 = mat("#7d4637"), green = mat("#2f6447");
     const flames = add(g, new T.PlaneGeometry(1, 0.8), new T.MeshBasicMaterial({ color: new T.Color(1.3, 1.25, 1.1) }), FIRE.x - 0.12, TOP + 0.6, FIRE.z, false); flames.rotation.y = Math.PI / 2; flames.userData.live = true; flames.visible = false;   // borrows the picture of the fire on the TV, so it costs nothing extra
     const crop = flames.geometry.attributes.uv; for (let i = 0; i < 4; i++) crop.setXY(i, 0.5 + (crop.getX(i) - 0.5) * 0.66, crop.getY(i) * 0.9 + 0.04);
-    shell(); hearth(); seats(); junk(); lights();
+    shell(); hearth(); seats(); junk(); lights(); const door = slider();
     bake(g); g.traverse(o => { o.castShadow = false; });
-    return { show(on) { g.visible = on; glow.visible = !on; }, burn(map) { flames.material.map = map; flames.material.needsUpdate = true; flames.visible = true; } };
+    // Nothing in here is drawn for someone in the theater while the door is shut
+    return { door, show(on, z) { g.visible = on && (z < 6.6 || door.open || door.moving); door.rail.visible = on; glow.visible = !on; }, burn(map) { flames.material.map = map; flames.material.needsUpdate = true; flames.visible = true; } };
 
     function shell() {
       for (let i = 0, z = Z0; z < 4.3; i++) { const d = Math.min(0.34, 4.3 - z); box(g, X1 - X0, 0.05, d - 0.008, plank[(speck(i) * 3) | 0], 1, TOP - 0.025, z + d / 2); z += 0.34; }
@@ -22,7 +23,6 @@
       for (const [x, d] of [[X0, 1], [X1, -1]]) box(g, 0.06, roofAt(x) - LOW + 0.1, Z1 - Z0, cream, x - d * 0.03, (roofAt(x) + LOW + 0.1) / 2, (Z0 + Z1) / 2);
       const wall = (z, y0, door) => { const s = new T.Shape(); s.moveTo(X0, y0); s.lineTo(X1, y0); s.lineTo(X1, roofAt(X1) + 0.1); s.lineTo(PITCH.mid, roofAt(PITCH.mid) + 0.1); s.lineTo(X0, roofAt(X0) + 0.1); s.closePath(); if (door) { const o = new T.Path(); o.moveTo(DOOR.a, LOW); o.lineTo(DOOR.a, LOW + DOOR.h); o.lineTo(DOOR.b, LOW + DOOR.h); o.lineTo(DOOR.b, LOW); o.closePath(); s.holes.push(o); } else { const o = new T.Path(); o.moveTo(WIN.a, WIN.y0); o.lineTo(WIN.a, WIN.y1); o.lineTo(WIN.b, WIN.y1); o.lineTo(WIN.b, WIN.y0); o.closePath(); s.holes.push(o); } add(g, new T.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), cream, 0, 0, z); };
       wall(Z0 - 0.06, LOW, false); wall(Z1 - 0.06, LOW - 0.06, true);
-      for (const x of [DOOR.a + 0.01, DOOR.b - 0.01]) box(g, 0.06, DOOR.h + 0.06, 0.22, white, x, LOW + DOOR.h / 2, 6.52); box(g, DOOR.b - DOOR.a + 0.16, 0.1, 0.24, white, (DOOR.a + DOOR.b) / 2, LOW + DOOR.h + 0.04, 6.52);
       // Boards under the roof, rafters and a ridge beam
       const slope = (s, z0, z1, up, hh, m) => { const end = s < 0 ? X0 : X1, xm = (end + PITCH.mid) / 2, o = box(g, Math.abs(end - PITCH.mid) / Math.cos(a), hh, z1 - z0, m, xm + s * Math.sin(a) * up, roofAt(xm) + Math.cos(a) * up, (z0 + z1) / 2); o.rotation.z = -s * a; };
       for (const s of [-1, 1]) { for (let i = 0; i < 24; i++) { const d = (Z1 - Z0) / 24; slope(s, Z0 + i * d, Z0 + (i + 1) * d, -0.045 + (i % 2) * 0.012, 0.15, pine[i % 2]); } for (const z of [-3.3, -0.5, 1, 2.5, 4, 5.5]) slope(s, z - 0.06, z + 0.06, -0.15, 0.17, wood); }
@@ -32,6 +32,24 @@
       const wide = WIN.b - WIN.a, tall = WIN.y1 - WIN.y0, mx = (WIN.a + WIN.b) / 2, my = (WIN.y0 + WIN.y1) / 2;
       for (const k of [-1, 1]) { box(g, 0.1, tall + 0.2, 0.05, white, mx + k * (wide / 2 + 0.05), my, Z0 + 0.02); box(g, 0.03, tall, 0.14, white, mx + k * (wide / 2 - 0.005), my, Z0 - 0.07); box(g, wide, 0.03, 0.14, white, mx, my + k * (tall / 2 - 0.005), Z0 - 0.07); } box(g, wide + 0.2, 0.1, 0.05, white, mx, WIN.y1 + 0.05, Z0 + 0.02); box(g, wide + 0.3, 0.05, 0.16, white, mx, WIN.y0 - 0.02, Z0 + 0.06);
       add(g, new T.PlaneGeometry(wide, tall), new T.MeshBasicMaterial({ color: "#a9c8ff", transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide }), mx, my, Z0 - 0.09, false);
+    }
+
+    // A barn door on a rail, on this side of the wall. It is there even when the rest of the attic is not drawn
+    function slider() {
+      const s = new T.Group(), leaf = new T.Group(), W = DOOR.b - DOOR.a + 0.1, H = DOOR.h - 0.01, mid = (DOOR.a + DOOR.b) / 2, iron = mat("#2b2a30"), z = 6.375; house.add(s); s.add(leaf); s.userData.live = leaf.userData.live = true;
+      for (const x of [DOOR.a + 0.01, DOOR.b - 0.01]) box(s, 0.06, DOOR.h + 0.06, 0.22, white, x, LOW + DOOR.h / 2, 6.52); box(s, W + 0.06, 0.1, 0.24, white, mid, LOW + DOOR.h + 0.04, 6.52);
+      box(s, W * 2 + 0.1, 0.05, 0.02, iron, mid - W / 2, LOW + DOOR.h + 0.17, z - 0.045); for (const x of [mid - W * 1.45, mid - W / 2, mid + W * 0.45]) box(s, 0.05, 0.05, 0.12, iron, x, LOW + DOOR.h + 0.17, z + 0.01);
+      leaf.position.set(mid, LOW + 0.008, z);
+      for (let i = 0; i < 5; i++) box(leaf, W / 5 - 0.006, H, 0.035, i % 2 ? pine[0] : pine[1], (i - 2) * W / 5, H / 2, 0); box(leaf, W - 0.01, H - 0.02, 0.02, wood, 0, H / 2, 0);
+      for (const k of [-1, 1]) { for (const y of [0.14, H / 2, H - 0.14]) box(leaf, W - 0.02, 0.13, 0.012, wood, 0, y, k * 0.022); box(leaf, 0.03, 0.26, 0.022, brass, W / 2 - 0.13, 1.02, k > 0 ? 0.025 : -0.036); }
+      for (const k of [-1, 1]) { box(leaf, 0.045, 0.36, 0.014, iron, k * W * 0.32, H + 0.08, -0.034); const r = cyl(leaf, 0.06, 0.06, 0.02, iron, k * W * 0.32, H + 0.265, -0.045, 12); r.rotation.x = Math.PI / 2; }
+      bake(leaf); bake(s); s.traverse(o => { o.castShadow = false; });
+      let open = false, k = 0;
+      return {
+        name: "attic door", axis: "x", up: true, group: leaf, rail: s, spot: new T.Vector3(mid, LOW + 1.1, 6.5),
+        get open() { return open; }, get passable() { return open && k > 0.9; }, get moving() { return k !== (open ? 1 : 0); }, toggle() { open = !open; },
+        update(dt) { const was = k; k = Math.max(0, Math.min(1, k + (open ? dt : -dt) / 0.9)); if (k !== was) leaf.position.x = mid - T.MathUtils.smootherstep(k, 0, 1) * W; },
+      };
     }
 
     function hearth() {

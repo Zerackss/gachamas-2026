@@ -21,6 +21,7 @@ and the same mile always looks the same. There is something to see about every q
 | Pick up and unwrap | Click, or E | Tap |
 | Pet the cat | Walk up to it, then click, or E | Tap |
 | Sit in the office chair | Walk up to it, then click, or E. Move or E to stand up | Tap |
+| Play the piano | Walk up to it, then click, or E. The home row (A to ') is the white keys and the row above the black ones, or click the keys. Space is the pedal, Z and X change the octave, Enter to get up | Tap, then tap the keys |
 | Get in the car | Open the driver's door in the garage, then click the seat, or E. E to get out | Tap |
 | Drive | WASD or arrows, Shift for turbo. Space to honk, C for the outside view, R to put the car back in the garage | Hold the arrows, tap the screen to honk |
 | Open the glass doors and go outside | Walk up to them, then click, or E | Tap |

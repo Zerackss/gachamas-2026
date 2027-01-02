@@ -1174,8 +1174,8 @@
     };
     const inner = { ...house.doors, side: house.gates.side, rear: house.gates.rear }, pool = Array.from({ length: 5 }, () => { const l = new T.PointLight("#fff", 0, 5); scene.add(l); return { l, name: null, k: 0 }; });
     function visible(x, z, y = 0) {                             // which lamps matter from here, most important first
-      if (y > 3.9 && x > -1.6 && x < 7.1 && z > 6.5 && z < 12.7) return ["loft", "screen", ...(z < 9 ? ["attic"] : []), "wing"];
-      if (y > 3.9 && window.LOFT_PLAN.attic(x, z)) return ["hearth", "attic", ...(z > 3 ? ["loft"] : [])];
+      if (y > 3.9 && x > -1.6 && x < 7.1 && z > 6.5 && z < 12.7) return ["loft", "screen", ...(z < 9 && house.attic.open ? ["attic"] : []), "wing"];
+      if (y > 3.9 && window.LOFT_PLAN.attic(x, z)) return ["hearth", "attic", ...(z > 3 && house.attic.open ? ["loft"] : [])];
       if (PLAN.atAttic(x, z, y)) return ["hearth", "attic", "backPorch", "hallWest"];
       if (PLAN.inUtility(x, z)) return ["utility", ...(inner.utility.open ? ["garage"] : [])];
       if (PLAN.inGarage(x, z)) return ["garage", ...(inner.utility.open ? ["utility"] : []), ...(inner.garage.open ? ["wing"] : []), "drive"];
@@ -1227,7 +1227,7 @@
     // The alarm only recolours the lights that are already there.
     const RED = new T.Color("#ff1408"), alarmed = [hemi.color, hemi.groundColor, key.color, lamp.color, treeLight.color].map(c => [c, c.clone()]);
     return {
-      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, front, back, inner, car: house.car, inGarage: PLAN.inGarage, ground: (x, z, g = 0) => UP.ground(x, z, g) ?? PLAN.ground(x, z), inHouse: PLAN.inHouse, landing: UP.landing, wooden: PLAN.wooden, sign, victim, picture, elf,
+      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, front, back, inner, attic: house.attic, piano: house.piano, car: house.car, inGarage: PLAN.inGarage, ground: (x, z, g = 0) => UP.ground(x, z, g) ?? PLAN.ground(x, z), inHouse: PLAN.inHouse, landing: UP.landing, wooden: PLAN.wooden, sign, victim, picture, elf,
       screen: { center: new T.Vector3(2.7, 1.09, 3.7235), w: 0.658, h: 0.368 },   // the middle monitor, which faces -z
       // Everything near here that can stop the car
       solids(x, z) {
@@ -1240,7 +1240,7 @@
       // Are you on the stairs or in the loft? Hills outside can be just as high.
       upstairs: (x, z, g) => g > 1.05 && x > -1.6 && x < 7.1 && z > 6 && z < 12.7 || g > 2.4 && UP.attic(x, z),
       blocked(x, z, loose, up) {
-        if (up) return !UP.rects.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) || hits(UP.obstacles, x, z);
+        if (up) return ![...UP.rects, ...(house.attic.passable ? [UP.doorway] : [])].some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) || hits(UP.obstacles, x, z);
         if (hits(UP.below, x, z)) return true;
         const indoors = ROOMS.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
         const doorway = door.passable && x < -ROOM.x + 0.5 && x > -6.3 && z > DOOR.z0 + 0.34 && z < DOOR.z1 - 0.34

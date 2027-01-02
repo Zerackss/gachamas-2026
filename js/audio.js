@@ -1,6 +1,6 @@
 /* Quiet effects, all generated in the browser. There are no sound files. */
 (function () {
-  let ctx, master, noise, fireGain, muted = false, nextPop = 0, gags, motor, band;
+  let ctx, master, noise, fireGain, muted = false, nextPop = 0, gags, motor, band, grand;
 
   function start() {                                     // browsers require a click or key first
     if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
@@ -57,17 +57,16 @@
     reveal: t => { [523, 659, 784, 1047, 1319].forEach((f, i) => { tone(t + i * 0.07, f, 1.7, 0.07, "triangle"); tone(t + i * 0.07, f * 2, 1.1, 0.02); }); hiss(t, 1.1, 3000, 0.05, 0.6, 8000); },
   };
 
-  // The car's engine. Each turn has two strong beats and weaker ones between them, which makes it rumble and not hum.
-  const GEARS = [3.6, 7.2, 14, 19, 30, 52];                  // the top speed of each, in metres a second
+  // The electric car: a soft chord and a breath of air tuned to it. Both rise only a little with speed, so it never becomes a whine.
+  const CHORD = [[1, 0.5], [1.503, 0.34], [2.004, 0.24], [3.01, 0.07]];   // times the lowest note, and how loud. Slightly off, so they drift against each other
   function engine() {
-    const out = ctx.createGain(), tone = ctx.createOscillator(), soft = ctx.createBiquadFilter(), power = ctx.createGain(), wind = ctx.createBufferSource(), air = ctx.createBiquadFilter(), road = ctx.createGain(), lump = ctx.createGain();
-    const N = 33, im = new Float32Array(N), re = new Float32Array(N); for (let i = 1; i < N; i++) { const a = (i % 2 ? 0.3 : 1) / i ** 0.75, b = i * i * 2.4; re[i] = a * Math.cos(b); im[i] = a * Math.sin(b); }
-    tone.setPeriodicWave(ctx.createPeriodicWave(re, im)); tone.frequency.value = 14; soft.type = air.type = "lowpass"; soft.frequency.value = 270; soft.Q.value = 0.6; air.frequency.value = 260; air.Q.value = 0.3;
-    wind.buffer = noise; wind.loop = true; out.gain.value = power.gain.value = road.gain.value = 0; lump.gain.value = 9;
-    tone.connect(soft).connect(power).connect(out); wind.connect(air).connect(road).connect(out); out.connect(master);
-    const shake = ctx.createBiquadFilter(); shake.type = "lowpass"; shake.frequency.value = 6; wind.connect(shake).connect(lump).connect(tone.frequency);   // never perfectly steady
-    tone.start(); wind.start(); document.addEventListener("visibilitychange", () => { if (document.hidden) Sound.drive(); });
-    return { out, tone, soft, power, road, air, gear: 0, shift: -9 };
+    const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; }, filter = (type, hz, q, to) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; f.connect(to); return f; };
+    const out = gain(0, master), hum = gain(0, out), breath = gain(0, out), road = gain(0, out), wind = ctx.createBufferSource(), sway = ctx.createGain(); sway.gain.value = 1500;
+    const notes = CHORD.map(([k, vol]) => { const o = ctx.createOscillator(); o.frequency.value = 98 * k; o.connect(gain(vol, hum)); sway.connect(o.detune); o.start(); return o; });
+    const air = filter("lowpass", 260, 0.3, road), hush = filter("bandpass", 400, 5, breath); wind.buffer = noise; wind.loop = true; wind.connect(air); wind.connect(hush);
+    wind.connect(filter("lowpass", 1.5, 0.5, sway));     // never perfectly steady
+    wind.start(); document.addEventListener("visibilitychange", () => { if (document.hidden) Sound.drive(); });
+    return { out, hum, breath, road, air, hush, notes, at: ctx.currentTime, lag: 0 };
   }
 
   // The Lotl Squad plays the chorus of its own song, "Squad Up", as bebop: the tune twice, then a solo made up on the spot
@@ -114,19 +113,21 @@
       while (band.start + band.next * QUICK < now + 0.2) { play(band.next, Math.max(now, band.start + band.next * QUICK)); band.next++; }
       return Math.max(0, (now - band.start) / QUICK + 4);
     },
+    get piano() { return grand ||= ctx ? window.buildPianoSound(ctx, master) : undefined; },      // see piano.js. Made the first time it is needed
     horn() { if (ctx && !muted) gags.horn(); },
     holler() { if (ctx && !muted) gags.holler(); },
-    // The car: a low engine with six gears, and the road and wind under it. gas: -1 to 1. slip: 1 on ice, where the road goes silent. Without a speed it goes quiet
+    // The car: a quiet electric hum, and the road and wind under it. gas: -1 to 1. slip: 1 on ice, where the road goes silent. Without a speed it goes quiet
     drive(speed, gas = 0, slip = 0) {
       if (!ctx || !motor && speed === undefined) return;
       const now = ctx.currentTime, set = (p, v, k) => p.setTargetAtTime(v, now, k);
       if (!motor) motor = engine();
       if (speed === undefined) { set(motor.out.gain, 0, 0.08); return; }
-      const v = Math.abs(speed), push = v > 0.3 ? Math.max(0, gas * Math.sign(speed)) : Math.abs(gas), m = motor;   // braking is not pushing
-      if (v > GEARS[m.gear] && m.gear < 5) { m.gear++; m.shift = now; } else if (m.gear && v < GEARS[m.gear - 1] * 0.78) m.gear--;
-      const turns = Math.max(850 + push * 450, v / GEARS[m.gear] * 2700), load = now - m.shift < 0.2 ? 0.1 : push;   // it lets go for a moment while it changes gear
-      set(m.out.gain, 1, 0.1); set(m.tone.frequency, turns / 60, 0.07); set(m.soft.frequency, 210 + turns * 0.07 + load * 230, 0.09);
-      set(m.power.gain, 0.1 + load * 0.13, 0.07); set(m.road.gain, Math.min(1.5, v / 22) ** 1.4 * 0.3 * (1 - slip * 0.75), 0.1); set(m.air.frequency, 260 + v * 22, 0.2);
+      const v = Math.abs(speed), m = motor, dt = Math.min(0.1, now - m.at); m.at = now; m.lag += (v - m.lag) * Math.min(1, dt * 1.1);
+      const work = Math.min(1, Math.abs(v - m.lag) / 4);   // loudest while it speeds up or slows down. At a steady speed it fades into the wind
+      const low = 98 * 2 ** (1.05 * v / (v + 16)), on = Math.min(1, v / 2.5);
+      m.notes.forEach((o, i) => set(o.frequency, low * CHORD[i][0], 0.12)); set(m.hush.frequency, low * 4, 0.12);
+      set(m.out.gain, 1, 0.1); set(m.hum.gain, on * (0.03 + work * 0.06), 0.15); set(m.breath.gain, on * (0.1 + work * 0.22), 0.15);
+      set(m.road.gain, Math.min(1.5, v / 22) ** 1.4 * 0.2 * (1 - slip * 0.75), 0.1); set(m.air.frequency, 260 + v * 16, 0.2);
     },
     fire(level) {                                        // called every frame, louder near the TV
       if (!ctx || ctx.state !== "running") return;

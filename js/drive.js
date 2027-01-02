@@ -51,10 +51,10 @@
       update(dt, gas, turn, stop, turbo) {
         jolt += dt; quiet -= dt; snowing(dt);
         if (falling) { drop += 9.8 * dt; y -= drop * dt; x += vx * dt; z += vz * dt; pitch = Math.max(-1.1, pitch - dt * 0.55); roll += dt * 0.35; place(); return null; }
-        const far = ROAD.away(z), TOP = (12 + 10.35 * far) * (turbo ? 1.5 + far * 0.5 : 1);   // 27 mph around the house, 50 on the open road, and 100 with turbo
+        const far = ROAD.away(z), TOP = turbo ? (12 + 10.35 * far) * (1.5 + far * 0.5) : 15.6 + 17.93 * far;   // 35 mph around the house and 75 on the open road. With turbo 40 and 100
         const c0 = Math.cos(h), s0 = Math.sin(h); let f = vx * c0 - vz * s0, side = vx * s0 + vz * c0;
         slip += ((room.ice(x, z) ? 1 : 0) - slip) * Math.min(1, dt * 9); const hold = 1 - slip * 0.93;   // slip: 1 on ice, where the tires hold next to nothing
-        if (stop) f -= Math.sign(f) * Math.min(Math.abs(f), 13 * hold * dt); else if (gas > 0) f += (f < 0 ? 12 : (turbo ? 15 : 5.2) * Math.max(0, 1 - f / (TOP * 1.08))) * (1 - slip * 0.6) * dt; else if (gas < 0) f -= (f > 0 ? 12 * hold : f > BACKWARDS ? 4 : 0) * dt; else f -= Math.sign(f) * Math.min(Math.abs(f), 1.4 * hold * dt);
+        if (stop) f -= Math.sign(f) * Math.min(Math.abs(f), 13 * hold * dt); else if (gas > 0) f += (f < 0 ? 12 : (turbo ? 15 : 7.4) * Math.max(0, 1 - f / (TOP * 1.08))) * (1 - slip * 0.6) * dt; else if (gas < 0) f -= (f > 0 ? 12 * hold : f > BACKWARDS ? 4 : 0) * dt; else f -= Math.sign(f) * Math.min(Math.abs(f), 1.4 * hold * dt);
         f = f > TOP ? Math.max(TOP, f - 11 * hold * dt) : f < BACKWARDS ? Math.min(BACKWARDS, f + 9 * hold * dt) : f; side *= Math.exp(-dt * (Math.abs(f) > 7 && Math.abs(turn) ? 3.2 : 7) * hold);   // it slides a little in fast corners
         steer += (turn * 0.62 / (1 + Math.max(0, f) * 0.075 + Math.max(0, f - 20) * 0.12) - steer) * Math.min(1, dt * 6); spin *= Math.exp(-dt * 3.2 * (1 - slip * 0.8)); spin = clamp(spin + turn * slip * Math.min(1, Math.hypot(f, side) / 7) * 3.4 * dt, -2.6, 2.6);   // on ice it keeps turning by itself
         const before = { x, z }, n = Math.max(1, Math.ceil((Math.abs(f) + Math.abs(side)) * dt / 0.1)), dd = dt / n; vx = f * Math.cos(h) + side * Math.sin(h); vz = -f * Math.sin(h) + side * Math.cos(h); const things = room.solids(x, z); let hit = null;
