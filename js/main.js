@@ -1,4 +1,4 @@
-/* Walking, going outside, falling off the map, sitting, using the computer, petting the cat, annoying the elf, picking up the present, unwrapping, and the gacha reel. */
+/* Walking, going outside, falling off the map, sitting, using the computer, petting the cat, annoying the elf, bullying a snowman, picking up the present, unwrapping, and the gacha reel. */
 (function () {
   const T = THREE, cfg = window.GAME_CONFIG, $ = id => document.getElementById(id);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -54,9 +54,9 @@
     const me = { ...START, bob: 0, y: 0, vy: 0, g: 0 };     // g: height of the ground, y: how far above it
     const keys = new Set();
     let path = [], facing = null, stepDist = 0;          // facing: what to turn to while walking, { x, z, pitch }
-    // The present is solid too, wherever it stands. If you are somehow inside it, you can still walk out.
+    // The present is solid too, wherever it stands. If you are somehow inside it, you can still walk out. Upstairs it is under the floor, so not in the way.
     const toPresent = (x, z) => Math.hypot(x - present.root.position.x, z - present.root.position.z);
-    const upstairs = () => room.upstairs(me.x, me.z, me.g), free = (x, z, loose, up = upstairs()) => !room.blocked(x, z, loose, up) && !room.car.blocks(x, z, me) && (toPresent(x, z) > 0.72 || toPresent(x, z) > toPresent(me.x, me.z));
+    const upstairs = () => room.upstairs(me.x, me.z, me.g), free = (x, z, loose, up = upstairs()) => !room.blocked(x, z, loose, up) && (up || !room.car.blocks(x, z, me) && (toPresent(x, z) > 0.72 || toPresent(x, z) > toPresent(me.x, me.z)));
     const clear = (a, b, up) => {
       const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.08);
       for (let i = 1; i <= n; i++) if (!free(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, false, up)) return false;
@@ -68,7 +68,7 @@
     const cell = p => [Math.floor((p.x - X0) / C), Math.floor((p.z - Z0) / C)];
     const spot = (i, j) => ({ x: (i + 0.5) * C + X0, z: (j + 0.5) * C + Z0 });
     function route(to) {
-      const fit = (v, n) => Math.max(0, Math.min(n - 1, v)), [mi, mj] = cell(me), [ti, tj] = cell(to), PAD = 70;
+      const [mi, mj] = cell(me), [ti, tj] = cell(to), PAD = 70, beyond = mi < 0 || mj < 0 || mi >= NX || mj >= NZ, fit = (v, n) => beyond ? v : Math.max(0, Math.min(n - 1, v));   // beyond: out on the endless road
       const i0 = fit(Math.min(mi, ti) - PAD, NX), i1 = fit(Math.max(mi, ti) + PAD, NX), j0 = fit(Math.min(mj, tj) - PAD, NZ), j1 = fit(Math.max(mj, tj) + PAD, NZ), W = i1 - i0 + 1, SIZE = W * (j1 - j0 + 1);
       const known = new Int8Array(SIZE * 2), prev = new Int32Array(SIZE * 2).fill(-1), queue = new Int32Array(SIZE * 2), want = room.upstairs(to.x, to.z, to.y || 0) ? 1 : 0;
       const where = n => { const c = n % SIZE; return { ...spot(c % W + i0, ((c / W) | 0) + j0), up: n >= SIZE ? 1 : 0 }; };
@@ -96,8 +96,9 @@
       }
       return out;
     }
+    const ROAD = window.ROAD_PLAN;
     const turnTo = (yaw, k) => { let d = (yaw - me.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; me.yaw += d * k; };
-    const cat = room.cat, chair = room.chair, door = room.door, front = room.front, rear = room.back;
+    const cat = room.cat, chair = room.chair, door = room.door, front = room.front, rear = room.back, victim = room.victim;
     const outdoors = () => !room.inHouse(me.x, me.z) && !room.inGarage(me.x, me.z);
     // Things you can use: how close you must be, how to look at them, and where to stand after clicking one from afar.
     const PRESENT = { x: HOME.x, z: HOME.z, range: 2, pitch: -0.38, stand: STAND, label: "Pick up the present", use: () => pickUp() };
@@ -107,6 +108,10 @@
       door, inWay: () => me.x < -4.6 && me.x > -6.3,
       x: door.spot.x, z: door.spot.z, range: 1.75, pitch: -0.1, get stand() { return { x: outdoors() ? -6.6 : -4.1, z: door.spot.z }; },
       get label() { return door.open ? "Close the doors" : "Open the doors"; }, use: () => { door.toggle(); Sound.play("door"); },
+    };
+    const SNOWMAN = {
+      x: victim.spot.x, z: victim.spot.z, range: 1.5, pitch: -0.8, stand: { x: -6.55, z: -0.3 }, label: "Bully", ready: () => !victim.broken,
+      use: () => { canvas.focus(); victim.bully(); Sound.play("topple"); path = []; facing = SNOWMAN; },
     };
     // Every single door works the same way. `axis` is the way its wall runs.
     const single = (d, name, axis = "z", range = 1.6) => {
@@ -145,7 +150,8 @@
     const reach = o => (o !== PRESENT || !drawn) && (!o.ready || o.ready()) && !(o.door?.open && o.inWay()) && !(upstairs() && me.g > 1.3) && Math.hypot(me.x - o.x, me.z - o.z) < o.range;
     const facingIt = o => Math.cos(yawTo(o) - me.yaw);
     // What can be used from here, or undefined. Between two things, it is the one you are looking at.
-    const near = () => [PRESENT, CAT, CHAIR, DRIVER, DOOR, ...DOORS, ...(room.elf ? [ELF] : [])].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
+    // Nothing while the snowman is falling, so a second press does not shut the doors.
+    const near = () => victim.falling ? undefined : [PRESENT, CAT, CHAIR, DRIVER, DOOR, SNOWMAN, ...DOORS, ...(room.elf ? [ELF] : [])].filter(reach).sort((a, b) => facingIt(b) - facingIt(a))[0];
     const view = (pos, quat) => {                        // where the camera is when standing at `me`
       pos.set(me.x, 1.55 + me.g + me.y + (calm ? 0 : Math.sin(me.bob * 7.4) * 0.018), me.z); quat.setFromEuler(new T.Euler(me.pitch, me.yaw, 0, "YXZ"));
     };
@@ -185,6 +191,7 @@
         if (room.offMap(me.x, me.z)) return fall((me.x - ox) / dt || 0, (me.z - oz) / dt || 0);
         me.y = 0;
       }
+      if (ROAD.past(drive.z) > 80 && room.inHouse(me.x, me.z)) { if (auto.open) auto.toggle(); parkCar(); }   // you came home without the car
       const moved = Math.hypot(me.x - ox, me.z - oz);
       me.g += (room.ground(me.x, me.z, me.g) - me.g) * Math.min(1, dt * 12);
       if (!me.y) { me.bob += moved; stepDist += moved; }
@@ -204,7 +211,8 @@
       const f = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"), s = down("KeyD") - down("KeyA"), u = down("Space") - down("KeyC"), sp = (down("ShiftLeft", "ShiftRight") ? 14 : 5) * dt;
       me.yaw += (down("ArrowLeft", "KeyQ") - down("ArrowRight")) * 1.9 * dt;
       const sn = Math.sin(me.yaw), cs = Math.cos(me.yaw), cp = Math.cos(me.pitch), keep = (v, a, b) => Math.max(a, Math.min(b, v));
-      me.x = keep(me.x + (-sn * cp * f + cs * s) * sp, -42, 48); me.z = keep(me.z + (-cs * cp * f - sn * s) * sp, -42, 48); me.g = keep(me.g + (Math.sin(me.pitch) * f + u) * sp, -14, 28);
+      me.z += (-cs * cp * f - sn * s) * sp; const far = room.away(me.z), mid = ROAD.at(me.z);   // out of town you can fly on along the road
+      me.x = keep(me.x + (-sn * cp * f + cs * s) * sp, -42 + far * (mid - 2), 48 + far * (mid - 4)); me.g = keep(me.g + (Math.sin(me.pitch) * f + u) * sp, ROAD.past(me.z) > 0 ? room.ground(me.x, me.z) : -14, 28);
       view(camera.position, camera.quaternion);
     }
     function soarToggle() {
@@ -213,6 +221,8 @@
         path = []; facing = null; me.g += me.y; me.y = me.vy = 0; return;
       }
       const h = me.g; let best = null, far = Infinity;     // come down on the nearest spot you can stand on
+      if (ROAD.past(me.z) > 0) for (let d = 0; d < 60 && !best; d += 0.4) for (let i = 0, n = d ? 24 : 1; i < n && !best; i++) { const x = me.x + Math.cos(i / n * 6.283) * d, z = me.z + Math.sin(i / n * 6.283) * d; if (free(x, z, false, false)) best = { x, z, up: false }; }
+      if (!best)
       for (const up of room.upstairs(me.x, me.z, h) && h > 2 ? [true, false] : [false]) {
         if (free(me.x, me.z, false, up)) { best = { x: me.x, z: me.z, up }; break; }
         for (let j = 0; j < NZ; j += 2) for (let i = 0; i < NX; i += 2) { const p = spot(i, j), d = Math.hypot(p.x - me.x, p.z - me.z) + (up ? 0 : 0.5); if (d < far && free(p.x, p.z, false, up)) { far = d; best = { ...p, up }; } }
@@ -230,8 +240,8 @@
     const visible = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     const onTower = p => Math.abs(p.x - cat.tower.position.x) < 0.42 && Math.abs(p.z - cat.tower.position.z) < 0.4 && p.y > 0.05 && p.y < 1.6;
     const solid = e => cast(e, scene.children).filter(h => !h.object.isSprite && !h.object.isPoints && visible(h.object));
-    // The cat, chair, doors or sign under the pointer, if any.
-    const itemAt = h => !h ? null : onTower(h.point) ? CAT : inside(h.object, chair.group) ? CHAIR : auto.holds(h.point) ? DRIVER : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : room.elf && inside(h.object, room.elf.root) ? ELF : DOORS.find(o => inside(h.object, o.door.group)) || null;
+    // The cat, chair, doors, sign or snowman under the pointer, if any.
+    const itemAt = h => !h ? null : onTower(h.point) ? CAT : inside(h.object, chair.group) ? CHAIR : auto.holds(h.point) ? DRIVER : inside(h.object, door.group) ? DOOR : inside(h.object, room.sign.group) ? SIGN : !victim.broken && inside(h.object, victim.group) ? SNOWMAN : room.elf && inside(h.object, room.elf.root) ? ELF : DOORS.find(o => inside(h.object, o.door.group)) || null;
     let drag = null, hovered = 0;
     canvas.addEventListener("pointerdown", e => {
       Sound.start(); if (drag) return;
@@ -355,22 +365,28 @@
 
     // ---------- driving ----------
     const drive = window.buildDrive(room, calm), tip2 = new T.Quaternion(), level = new T.Quaternion(), UPWARD = new T.Vector3(0, 1, 0), behind = new T.Vector3();
-    let chase = false, looked = 0, leavingCar = false, fellFor = 0, hinted = false;   // chase: seen from outside. looked: when you last looked around yourself
+    let chase = false, looked = 0, leavingCar = false, fellFor = 0, hinted = false, toldRoad = false;   // chase: seen from outside. looked: when you last looked around yourself
     const ahead = () => drive.heading - Math.PI / 2;
+    function parkCar() { drive.reset(); auto.cable.visible = true; auto.show(0, "P", -1); auto.moves(false); }   // back on its charger
     function startCar() {
       setState("drive"); auto.driving = true; leavingCar = false; fellFor = 0; looked = 0; auto.wake(true); if (auto.cable.visible) { auto.cable.visible = false; Sound.play("loosen"); }
       if (auto.open) { auto.toggle(); Sound.play("door"); } if (!big.open) { big.toggle(); Sound.play("door"); }
       $("action").textContent = "Get out"; $("action").hidden = false;
-      if (!hinted) { hinted = true; hint(matchMedia("(pointer: coarse)").matches ? "Hold the arrows to drive. Tap the screen to honk." : "WASD to drive. Space to honk. C for the outside view, R to return to the garage, E to get out.", 11); }
+      if (!hinted) { hinted = true; hint(matchMedia("(pointer: coarse)").matches ? "Hold the arrows to drive. Tap the screen to honk." : "WASD to drive, Shift for turbo. Space to honk. C for the outside view, R to return to the garage, E to get out.", 11); }
     }
     // Where you can get out: on the driver's side if there is room, else anywhere around the car
     const exits = () => [[-0.25, -1.62], [-1.1, -1.62], [0.2, 1.6], [-0.8, 1.6], [-2.95, 0], [2.95, 0]].map(([a, b]) => auto.beside(a, b)).find(p => free(p.x, p.z, false, false));
     function leaveCar() { if (state === "drive" && !drive.falling) { leavingCar = true; $("action").hidden = true; } }
+    let wide = 0;                                        // the view opens up when you go very fast
+    function widen(dt) { const want = calm || state !== "drive" ? 0 : Math.min(18, Math.max(0, Math.abs(drive.speed) - 23) * 0.85); if (wide === want) return; wide = Math.abs(want - wide) < 0.05 ? want : wide + (want - wide) * Math.min(1, dt * 5); lens(); }
+    const lens = () => { camera.fov = (camera.aspect < 1 ? 74 : 62) + wide; camera.updateProjectionMatrix(); };
+    const where = { x: 0, z: 0, h: 0 };                  // for the map in the car
     function driveCar(dt) {
-      const gas = leavingCar ? 0 : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"), turn = leavingCar ? 0 : down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"), was = drive.heading, hit = drive.update(dt, gas, turn, leavingCar);
-      auto.speed = drive.speed; auto.moves(drive.pace > 0.05 || drive.falling); Sound.drive(drive.falling ? 0 : drive.speed);
+      const gas = leavingCar ? 0 : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"), turbo = gas > 0 && !!down("ShiftLeft", "ShiftRight"), turn = leavingCar ? 0 : down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"), was = drive.heading, hit = drive.update(dt, gas, turn, leavingCar, turbo);
+      where.x = drive.x; where.z = drive.z; where.h = drive.heading; if (!toldRoad && room.away(drive.z) > 0.3) { toldRoad = true; hint("This road never ends. R takes you back to the garage.", 7); }
+      auto.speed = drive.speed; auto.moves(drive.pace > 0.05 || drive.falling); Sound.drive(drive.falling ? undefined : drive.speed, gas, drive.slip);
       if (hit?.fell) { Sound.holler(); $("action").hidden = true; hint("", 0); } else if (hit) Sound.crash(hit.kind, hit.force);
-      auto.show(Math.round(Math.abs(drive.speed) * 3.6), leavingCar ? "P" : gas < 0 && drive.speed < 0.3 || drive.speed < -0.2 ? "R" : drive.pace < 0.1 && !gas ? "P" : "D", drive.bumps);
+      auto.show(Math.round(Math.abs(drive.speed) * 2.23694), leavingCar ? "P" : gas < 0 && drive.speed < 0.3 || drive.speed < -0.2 ? "R" : drive.pace < 0.1 && !gas ? "P" : "D", drive.bumps, where);
       // The view turns with the car, and drifts back to the road when you leave it alone
       me.yaw += drive.heading - was; if (!drag && performance.now() - looked > 1300 && drive.pace > 0.8) { turnTo(ahead(), Math.min(1, dt * 2.6)); me.pitch += (-0.13 - me.pitch) * Math.min(1, dt * 2.6); }
       const eye = auto.eye; me.x = eye.x; me.z = eye.z; me.g = eye.y - 1.55; me.y = 0; to.quat.setFromEuler(new T.Euler(me.pitch, me.yaw, 0, "YXZ"));
@@ -384,11 +400,11 @@
         }
       } else { level.setFromAxisAngle(UPWARD, drive.heading); tip2.copy(auto.body.quaternion).multiply(level.invert()); camera.position.copy(eye); camera.quaternion.copy(to.quat); if (!calm) camera.quaternion.premultiply(tip2); }
       if (drive.falling && fellFor > 2.9) {              // back in the living room, and the car is back on its charger
-        drive.reset(); auto.driving = false; auto.speed = 0; auto.wake(false); auto.cable.visible = true; auto.show(0, "P", -1); auto.moves(false); seat = 0; driving = false; Object.assign(me, START, { y: 1.1, vy: 0, g: 0 }); setState("room"); return view(camera.position, camera.quaternion);
+        auto.driving = false; auto.speed = 0; auto.wake(false); parkCar(); seat = 0; driving = false; Object.assign(me, START, { y: 1.1, vy: 0, g: 0 }); setState("room"); return view(camera.position, camera.quaternion);
       }
       if (!leavingCar || drive.pace > 0.05) return;
       const out = exits(); leavingCar = false; if (!out) { $("action").hidden = false; return hint("There is no room to get out here.", 3); }
-      drive.halt(); auto.moves(false); auto.driving = false; auto.speed = 0; Sound.drive(0); Object.assign(me, out); me.g = room.ground(out.x, out.z, 0); me.yaw = ahead(); me.pitch = -0.2;
+      drive.halt(); auto.moves(false); auto.driving = false; auto.speed = 0; Sound.drive(); Object.assign(me, out); me.g = room.ground(out.x, out.z, 0); me.yaw = ahead(); me.pitch = -0.2;
       const near1 = auto.beside(-0.25, -1.62); setState("stand"); auto.wake(false); if (!auto.open && Math.hypot(out.x - near1.x, out.z - near1.z) < 0.9) { auto.toggle(); Sound.play("door"); seatWait = true; } else seatWait = false;
     }
     let seatWait = false;                                // wait for the door before climbing out
@@ -622,7 +638,7 @@
     // ---------- main loop ----------
     function resize() {
       renderer.setSize(innerWidth, innerHeight, false);
-      camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 74 : 62; camera.updateProjectionMatrix();
+      camera.aspect = innerWidth / innerHeight; lens();
       if (frame) fit();
       const r = Math.min(devicePixelRatio || 1, 2); fx.width = innerWidth * r; fx.height = innerHeight * r; g2.setTransform(r, 0, 0, r, 0, 0);
     }
@@ -656,8 +672,8 @@
       const t = now / 1000; busy -= dt;
       if (state === "room") walk(dt); else if (state === "fly") soar(dt); else if (state === "drive") driveCar(dt); else if (state === "fall") falling(dt); else if (state === "pet") petting(); else if (state === "sit" || state === "stand") sitting(dt); else if (state === "computer") atComputer(dt); else if (state === "dead") dying(dt); else if (state === "leave") leaving(dt); else closeUp(dt);
       if (state === "reel") spin();
-      mood(dt); room.update(t, dt, camera.position); present.update(t, dt, camera.position); effects(dt);
-      Sound.fire(["room", "fly", "pet", "sit", "stand", "fall", "dead", "drive"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) * (me.z > 6.1 ? 0.3 : me.z > 4 ? 0.5 : 1) : 0.16);
+      widen(dt); mood(dt); room.update(t, dt, camera.position, state === "drive" || outdoors(), !post); present.update(t, dt, camera.position); effects(dt);
+      Sound.fire(["room", "fly", "pet", "sit", "stand", "fall", "dead", "drive"].includes(state) ? outdoors() ? door.open && state !== "fall" ? 0.07 : 0.02 : me.g > 2.9 && me.z < 6.6 ? Math.max(0.1, 0.55 - Math.hypot(me.x + 1.4, me.z + 1.6) * 0.07) : Math.max(0.12, 0.5 - Math.hypot(me.x + 0.6, me.z + 3.6) * 0.055) * (me.z > 6.1 ? 0.3 : me.z > 4 ? 0.5 : 1) : 0.16);
       shadows(); adapt(dt);
       if (post) post.render(); else renderer.render(scene, camera);
     });

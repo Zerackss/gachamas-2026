@@ -6,19 +6,20 @@
   const HOLE = { x0: -4, x1: -1, z0: 18, z1: 20 };       // a piece of ground that was forgotten
   const DRIVE = { z0: 7.2, z1: 15 }, SIDE = { x: 12.8, a: 16.5, b: 17.6 }, BACK = { x: YARD.x0, a: 4.5, b: 5.7 };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  const roadAt = z => 23.5 + 2.2 * Math.sin((z + 4) / 13) + Math.max(0, Math.abs(z - 3) - 17) ** 2 * 0.032;   // bends away at both ends
+  const ROAD = window.ROAD_PLAN, roadAt = ROAD.at;       // bends away at both ends of the map, and then goes on for ever, see road.js
 
   // The height of the ground, for the picture and for walking. Level with the back door, lower at the front, rising into the woods.
   function height(x, z) {
     const base = -0.08 + (LOW + 0.04) * ease(x, -1, 7), road = roadAt(z), out = Math.max(0, YARD.x0 - 1 - x, YARD.z0 - 1 - z, z - YARD.z1 - 1, x - road - 3.4);
     const wave = (Math.sin(x * 0.42 + 1.3) * Math.sin(z * 0.37) + 0.5 * Math.sin(x * 0.9 + z * 0.6)) * 0.16;
+    if (ROAD.past(z) > 0) return ROAD.height(x, z, LOW + 0.04, Math.min(out * 0.11, 2.5), wave * ease(out, 0, 5));
     return base + (Math.min(out * 0.11, 2.5) + wave * ease(out, 0, 5)) * ease(Math.abs(x - road), 3.2, 9);
   }
   const inHole = (x, z, m = 0) => x > HOLE.x0 - m && x < HOLE.x1 + m && z > HOLE.z0 - m && z < HOLE.z1 + m;
   window.LAND_PLAN = {
     height, HOLE,
     // Where there is no ground. `m`: keep this far away from it
-    empty: (x, z, m = 0) => x < WORLD.x0 + m || x > WORLD.x1 - m || z < WORLD.z0 + m || z > WORLD.z1 - m || inHole(x, z, m),
+    empty: (x, z, m = 0) => z < WORLD.z0 || z > WORLD.z1 ? ROAD.empty(x, z, m) : (x < WORLD.x0 + m || x > WORLD.x1 - m || (z < WORLD.z0 + m || z > WORLD.z1 - m) && ROAD.empty(x, z, m) || inHole(x, z, m)),
   };
 
   window.buildLand = function (h) {
@@ -26,13 +27,13 @@
     const snowy = (c, k = 0.5) => mat(c, { emissive: "#5871ad", emissiveIntensity: k }), drift = snowy("#dbe5ff"), obstacles = [], on = (x, z, up = 0) => height(x, z) + up;
     const solid = (x, z, r, kind = "stone", tree) => obstacles.push(Object.assign([x - r, z - r, x + r, z + r], { kind, tree }));   // kind: what it sounds like when the car hits it
 
-    let shake, sway; const shaking = new Map();
+    let shake, sway, lane, fir; const shaking = new Map();
     ground(); road(); paths(); fences(); const gates = { side: gate("side gate", SIDE, 1, true), rear: gate("back gate", BACK, -1, true) };
-    street(); garden(); const homes = burrows(); forest(homes); const wild = animals(homes);
+    street(); garden(); const homes = burrows(); forest(homes); const wild = animals(homes), trip = window.buildRoad({ ...h, snowy, lane, pine: fir, height });
 
     return {
-      gates, obstacles,
-      shake: (i, k) => shake(i, k),
+      gates, obstacles, road: trip,
+      shake: (i, k) => { if (i !== "road") shake(i, k); },
       update(t, dt, eye, car) { gates.side.update(dt); gates.rear.update(dt); sway(dt); if (eye) wild(t, dt, eye, car); },
     };
 
@@ -59,7 +60,8 @@
 
     function road() {
       const n = 90, z0 = WORLD.z0, len = WORLD.z1 - WORLD.z0;
-      ribbon(worn([[0.17, 0.11], [0.37, 0.11], [0.63, 0.11], [0.83, 0.11]], 3), n, k => { const z = z0 + k * len, x = roadAt(z); return [[x - 2.3, z], [x + 2.3, z], z / 5]; }, 0.03);
+      lane = worn([[0.17, 0.11], [0.37, 0.11], [0.63, 0.11], [0.83, 0.11]], 3);
+      ribbon(lane, n, k => { const z = z0 + k * len, x = roadAt(z); return [[x - 2.3, z], [x + 2.3, z], z / 5]; }, 0.03);
       ribbon(worn([[0.3, 0.1], [0.6, 0.1]], 40), 8, k => { const x = 13.62 + k * (roadAt(11) - 2.1 - 13.62); return [[x, DRIVE.z1 - 0.3], [x, DRIVE.z0 + 0.25], x / 5]; }, 0.045);
       for (let z = z0 + 0.5; z < WORLD.z1; z += 1) for (const s of [-1, 1]) if (s > 0 || z < DRIVE.z0 - 0.4 || z > DRIVE.z1 + 0.4) mound(roadAt(z) + s * 2.62, z, 0.34 + speck(z * 3 + s) * 0.2, 0.95, 1.75, 0.6);
       for (let i = 0; i < 15; i++) for (const [z, o] of [[DRIVE.z0, 0], [DRIVE.z1, 30]]) { const x = 14.3 + i * 0.5; if (Math.abs(x - YARD.x1) > 0.5) mound(x, z, 0.22 + speck(i + o) * 0.13, 1.4); }
@@ -144,7 +146,7 @@
       const lean = new T.Quaternion(), side = new T.Vector3(), stand = (i, a = 0) => { const [x, z, s] = spots[i]; side.set(Math.cos(i), 0, Math.sin(i)); m.compose(new T.Vector3(x, on(x, z, -0.06), z), lean.setFromAxisAngle(side, a).multiply(q.setFromAxisAngle(up, speck(i) * 6.28)), new T.Vector3(s, s * (0.95 + speck(i + 70) * 0.35), s)); wood1.setMatrixAt(i, m); };
       spots.forEach((_, i) => { stand(i); wood1.setColorAt(i, tint.setScalar(0.75 + speck(i + 11) * 0.35)); });
       shake = (i, k) => shaking.set(i, { t: 0, k }); sway = dt => { if (!shaking.size) return; for (const [i, o] of shaking) { o.t += dt; const over = o.t > 2.2; stand(i, over ? 0 : Math.sin(o.t * 15) * Math.exp(-o.t * 2.2) * 0.2 * (0.3 + o.k)); if (over) shaking.delete(i); } wood1.instanceMatrix.needsUpdate = true; };
-      wood1.raycast = () => {}; wood1.userData.live = true; wood1.frustumCulled = false; house.add(wood1);
+      fir = wood1; wood1.raycast = () => {}; wood1.userData.live = true; wood1.frustumCulled = false; house.add(wood1);
       // Rocks, logs and stumps on the forest floor
       for (let i = 0; i < 46; i++) { const x = WORLD.x0 + 3 + speck(i + 500) * 84, z = WORLD.z0 + 3 + speck(i + 600) * 72, r = 0.18 + speck(i) * 0.3; if (x > YARD.x0 - 1 && x < YARD.x1 + 1 && z > YARD.z0 - 1 && z < YARD.z1 + 1 || Math.abs(x - roadAt(z)) < 3.6 || onTrail(x, z) || x > YARD.x1 && x < roadAt(z) && z > DRIVE.z0 - 1 && z < DRIVE.z1 + 1) continue; const b = ball(house, r, mat(i % 2 ? "#6d7388" : "#7b8196"), x, on(x, z, r * 0.3), z, 5); b.scale.set(1.2, 0.8, 1); b.castShadow = false; const c = ball(house, r * 0.86, drift, x, on(x, z, r * 0.72), z, 6); c.scale.set(1.15, 0.5, 0.95); c.castShadow = false; if (r > 0.3) solid(x, z, r * 0.7); }
     }

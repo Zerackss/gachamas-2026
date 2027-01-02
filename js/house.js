@@ -16,6 +16,7 @@
     utility: [5.2, 12.8, 7, 16.2],                       // laundry closet between the small bedroom and the garage, down at garage level
     // Bathroom between the living room and the front: sinks first, then toilet and bath behind their own door
     bath: [5.2, 1.3, 7, 4], tub: [5.2, -1.7, 7, 1.1], bathWindow: { a: 1.7, b: 2.7, y0: 1.35, y1: 2.05 }, tubWindow: { a: -1.6, b: -0.9, y0: 1.35, y1: 2.05 },
+    atticWindow: { a: 0.45, b: 1.55, y0: 4.55, y1: 5.8 },
     wingWindow: { a: 6.8, b: 8.1, y0: 0.98, y1: 2.1 },
     ensuiteWindow: { a: 0.2, b: 1.3, y0: 1.35, y1: 2.05 },
     bedWindow: { a: 12.5, b: 14.3, y0: 0.95, y1: 2.2 }, smallWindow: { a: 2.95, b: 4.25, y0: 1.05, y1: 2.15 },
@@ -52,6 +53,7 @@
   PLAN.walls = (x, z) => x > -5.5 && x < PLAN.E + 5.5 && z > -4.5 && z < PLAN.z1 + 0.5 || x > 7 && x < PLAN.E + GARAGE.x1 + 0.4 && z > GARAGE.z0 - 0.35 && z < GARAGE.z1 + 0.35;
   PLAN.wooden = (x, z) => x > 5 ? x < PLAN.E + DECK.x1 && z > DECK.z0 && z < STAIRS.z1 : x > -7.1 && z > -4.1 && z < 2.6;
 
+  PLAN.atAttic = (x, z, y) => y > 2.7 && z < -4.2 && z > -18 && Math.abs(x - 1) < 12;   // flying outside the attic window, close enough to look in
   window.HOUSE_PLAN = PLAN;
   window.buildHouse = function (scene, kit) {
     const { mat, add, box, cyl, ball, canvasTex, glowTex, bake, wreath, floor, patio } = kit;
@@ -353,7 +355,9 @@
       const y0 = 0.16, rows = 18, glass = { a: patio.z0, b: patio.z1, y0: 0, y1: patio.h };
       boards("z", -5.225, -1, -4.2, 16.4, rows, y0, [grow(glass), grow(door), grow(win), grow(bedWindow)]);
       const slope = y => (PITCH.ridge - 0.1 - y) / PITCH.k;
-      for (const [z, s] of [[-4.225, -1], [16.425, 1]]) { boards("x", z, s, -5.2, 7.2, rows - 1, y0, s > 0 ? [grow(smallWindow), grow(ensuiteWindow)] : []); boards("x", z, s, -5.2, 7.2, 28, y0 + (rows - 1) * 0.2, [], y => Math.min(6.2, slope(y))); attic("x", z + s * 0.04, PITCH.mid, 5.4); }
+      for (const [z, s] of [[-4.225, -1], [16.425, 1]]) { boards("x", z, s, -5.2, 7.2, rows - 1, y0, s > 0 ? [grow(smallWindow), grow(ensuiteWindow)] : []); boards("x", z, s, -5.2, 7.2, 28, y0 + (rows - 1) * 0.2, s < 0 ? [grow(PLAN.atticWindow)] : [], y => Math.min(6.2, slope(y))); if (s > 0) attic("x", z + s * 0.04, PITCH.mid, 5.4); }
+      // The attic window at the north end is a real one: you can see through it both ways
+      { const w = PLAN.atticWindow, c = (w.a + w.b) / 2, y = (w.y0 + w.y1) / 2, wide = w.b - w.a, tall = w.y1 - w.y0; casing("x", -4.25, w, 0.14, 0.11, true); box(house, wide + 0.3, 0.05, 0.16, snow("#eef3ff"), c, w.y0 + 0.035, -4.29, false); box(house, 0.045, tall, 0.06, white, c, y, -4.18, false); box(house, wide, 0.045, 0.06, white, c, y, -4.18, false); }
       for (const z of [-4.24, 16.44]) { for (const x of [-5.24, 7.24]) box(house, 0.16, 3.55, 0.16, white, x, 1.75, z, false); box(house, 12.6, 0.98, 0.1, stone, 1, -0.32, z, false); }
       cover(-4.25, 16.45, -0.14, 0.17, [{ a: -4.2, b: 2.6, y0: -1, y1: 1 }, { a: 4.45, b: 5.75, y0: -1, y1: 1 }], (a, b, lo, hi) => box(house, 0.1, hi - lo, b - a, stone, -5.25, (lo + hi) / 2, (a + b) / 2, false));
       // Frosted window of the private bathroom, at the back
@@ -531,7 +535,7 @@
       // Chimney
       const brick = mat("#8a4a42"), brick2 = mat("#9c5a4e"), cx = -1.9, cz = -1.6;
       for (let i = -3; i < 12; i++) box(house, 0.8 - (i % 2) * 0.02, 0.2, 0.8 - (i % 2) * 0.02, i % 2 ? brick2 : brick, cx, 6.2 + i * 0.2, cz, false);
-      box(house, 0.96, 0.14, 0.96, mat("#6f3a35"), cx, 8.64, cz, false); box(house, 0.92, 0.1, 0.92, soft, cx, 8.75, cz, false); cyl(house, 0.13, 0.16, 0.34, mat("#b5654c"), cx, 8.95, cz, 10).castShadow = false;
+      box(house, 0.96, 0.23, 0.96, mat("#6f3a35"), cx, 8.595, cz, false); box(house, 0.92, 0.1, 0.92, soft, cx, 8.75, cz, false); cyl(house, 0.13, 0.16, 0.34, mat("#b5654c"), cx, 8.95, cz, 10).castShadow = false;
       const puffs = Array.from({ length: 7 }, () => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: "#a9b6d8", transparent: true, depthWrite: false })); house.add(s); return s; });
       return t => puffs.forEach((s, i) => { const k = (t * 0.07 + i / 7) % 1; s.position.set(cx + k * 1.5 + Math.sin(k * 6 + i) * 0.15, 9.15 + k * 3.2, cz + k * 0.8); s.scale.setScalar(0.35 + k * 1.7); s.material.opacity = 0.34 * Math.min(1, k * 6) * (1 - k); });
     }
@@ -539,6 +543,8 @@
     const garageSteps = { ...STEPS, low: LOW };
     const rooms = window.furnishRooms({ T, PLAN, GARAGE, LOW, STEPS: garageSteps, house: base, out, mat, add, box, cyl, ball, canvasTex, bake, snow, bright, wall, casing, solids, floor, rail, lantern, speck, white, wood, dark, brass, steel, black, plank });
     const film = window.buildLoft({ house: base, add, box, cyl, ball, mat, bright, canvasTex, glowTex, solids, speck, white, wood, dark, brass, steel, black, PITCH });
+
+    const attic2 = window.buildAttic({ house: base, add, box, cyl, ball, mat, bright, canvasTex, bake, solids, speck, white, wood, dark, brass, PITCH });
 
     const land = window.buildLand({ house: base, mat, add, box, cyl, ball, canvasTex, bake, bright, speck, soft, wood, dark, black, white, plank, plank2 });
 
@@ -550,7 +556,7 @@
     return {
       // What stops the car: the outside of the house, both porches, the garage walls and the steps inside it
       walls: [[-5.25, -4.25, 7.25, 16.45], [7.2, 8.5, 13.65, 8.72], [7.2, 15.28, 13.65, 15.5], [13.5, 8.5, 13.68, 9.7], [13.5, 14.3, 13.68, 15.5], [7.2, 9.36, 9.5, 10.54], [7.2, 0.8, 9.6, 6.3], [7.45, 6.3, 8.95, 7.5], [-7.15, -4.15, -5.25, 2.65], [-5.95, 4.45, -5.25, 5.75]].map(o => Object.assign(o, { kind: "house" })),
-      front: frontDoor, back: backDoor, doors, gates: land.gates, car: rooms.car, shakeTree: land.shake,
+      front: frontDoor, back: backDoor, doors, gates: land.gates, car: rooms.car, shakeTree: land.shake, road: land.road,
       obstacles: [                                       // x0, z0, x1, z1
         [-5, 4.2, -4, 4.64], [6, 5.56, 7, 6], [-3.86, 5.66, -2.98, 6], [0.15, 4.2, 1.3, 4.56], [2.3, 4.2, 2.8, 4.55], [5.24, 4.2, 5.52, 4.56],
         [-5, 6.98, -4.34, 10.2], [-5, 9.54, 1.8, 10.2], [-2.92, 7.68, -0.48, 8.52], [0.5, 6.6, 1.5, 8.14], [-4.25, 6.2, -3, 6.64],
@@ -560,7 +566,8 @@
         ...[[7.43, 0.8, 7.6, 6.3], [5.2, 0.8, 7.6, 0.95], [STAIRS.x1, 6.15, 7.6, 6.35], [STAIRS.x1 - 0.02, 6.3, STAIRS.x1 + 0.08, 7.52], [5.2, 6.25, STAIRS.x0 + 0.02, 7.52], [5.2, 1.3, 5.78, 2.7], [6.5, 1.05, 7.3, 1.85], [5.36, 4.12, 5.64, 4.4], [5.36, 5.84, 5.64, 6.12]].map(([a, b, c, d]) => [a + E, b, c + E, d]),
         ...window.ROOM_OBSTACLES, ...land.obstacles,
       ],
-      update(t, dt, eye) { film(t, dt, !eye || eye.z > 6.1 && eye.x > -2 && (eye.y > 2.2 || eye.x > 2.9)); frontDoor.update(dt); backDoor.update(dt); for (const k in doors) doors[k].update(dt); steam(t); smoke(t); rooms.update(t); rooms.car.update(dt); land.update(t, dt, eye, rooms.car); },
+      burn: attic2.burn,
+      update(t, dt, eye) { attic2.show(!!eye && eye.y > 2.7 && (PLAN.inHouse(eye.x, eye.z) || PLAN.atAttic(eye.x, eye.z, eye.y))); film(t, dt, !eye || eye.z > 6.1 && eye.x > -2 && (eye.y > 2.2 || eye.x > 2.9)); frontDoor.update(dt); backDoor.update(dt); for (const k in doors) doors[k].update(dt); steam(t); smoke(t); rooms.update(t); rooms.car.update(dt); land.update(t, dt, eye, rooms.car); },
     };
   };
 

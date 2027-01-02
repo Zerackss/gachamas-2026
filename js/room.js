@@ -5,7 +5,7 @@
   const TREE = { x: 3.45, z: -2.5 };
   const DOOR = { z0: -2.7, z1: 0.3, h: 2.45 };          // opening in the west wall
   const PLAN = window.HOUSE_PLAN;                       // the hall and kitchen, see house.js
-  const LAND = window.LAND_PLAN;                       // the ground outside, see land.js
+  const ROAD = window.ROAD_PLAN, LAND = window.LAND_PLAN;                       // the ground outside, see land.js
 
   // ---------- small helpers ----------
   const mats = {};
@@ -161,14 +161,14 @@
       r.addColorStop(0, "rgba(220,232,255,.55)"); r.addColorStop(1, "rgba(220,232,255,0)");
       g.fillStyle = r; g.fillRect(0, 0, 128, 128);
       g.fillStyle = "#fffbe8"; g.beginPath(); g.arc(64, 64, 26, 0, 7); g.fill();
-    }), transparent: true, depthWrite: false }));
-    moon.scale.setScalar(6); scene.add(moon);
+    }), transparent: true, depthWrite: false, fog: false }));
+    moon.scale.setScalar(6); scene.add(moon); sky.userData.far = moon.userData.far = true;
 
     const sign = gravitySign(yard, snow);
 
     snowman(yard, snow, -8.0, -2.9, 1.0, "#c23f4c", "tophat");
     snowman(yard, snow, -9.6, -4.9, 1.25, "#3f8f7a", "beanie");
-    snowman(yard, snow, -7.6, -0.6, 0.72, "#e0a03c", "beanie");
+    const victim = breakable(snowman(yard, snow, -7.6, -0.6, 0.72, "#e0a03c", "beanie"));   // the little one can be bullied
 
     // Falling snow. It stays around you, wherever you walk, and never falls indoors.
     const N = 900, SPAN = 27, TALL = 9, pos = new Float32Array(N * 3), seeds = [], at = new T.Vector3();
@@ -180,9 +180,9 @@
     scene.add(flakes);
     const wrap = (v, c, span) => c + ((v - c) % span + span * 1.5) % span - span / 2;
     const roofed = (x, z) => x > -7.5 && x < 8 && z > -4.9 && z < 17.1 && (x > -6 || z < 3) || x > 7 && x < 10 && z > 0.4 && z < 6.7 || x > 7 && x < 14.2 && z > 8.1 && z < 15.9;
-    return { door, sign, update(t, dt, eye, car) {
-      door.update(dt);
-      if (eye) { at.copy(eye); sky.position.set(eye.x, 0, eye.z); moon.position.set(eye.x - 30, 15, eye.z - 13); }
+    return { door, sign, victim, update(t, dt, eye, car, wide = 0) {   // wide: 0 to 1, the sky grows so you can see further on the open road
+      door.update(dt); victim.update(dt);
+      if (eye) { at.copy(eye); const up = ROAD.hill(eye.z), k = 1 + wide * 0.85; sky.position.set(eye.x, up, eye.z); sky.scale.setScalar(1 + wide * 0.5); moon.position.set(eye.x - 30 * k, up + 15 * k, eye.z - 13 * k); moon.scale.setScalar(6 * k); }
       for (let i = 0; i < N; i++) {
         const s = seeds[i]; s[1] -= s[3] * dt; if (s[1] < 0) s[1] += TALL;
         const x = wrap(s[0] + Math.sin(t * 0.3 + i) * 0.35, at.x, SPAN), z = wrap(s[2] + Math.sin(t * 0.7 + i) * 0.17, at.z, SPAN);
@@ -214,20 +214,57 @@
     const g = new T.Group(); p.add(g);
     g.position.set(x, -0.08, z); g.scale.setScalar(s);
     g.rotation.y = Math.atan2(1.5 - x, 2 - z);          // face the house
+    const [base, middle, armL, armR, wrap, head, cap] = Array.from({ length: 7 }, () => { const part = new T.Group(); g.add(part); return part; });
     const w = snow("#eef3ff"), coal = mat("#1c1c28");
-    ball(g, 0.5, w, 0, 0.42, 0, 14); ball(g, 0.36, w, 0, 1.08, 0, 14); ball(g, 0.26, w, 0, 1.58, 0, 14);
+    ball(base, 0.5, w, 0, 0.42, 0, 14); ball(middle, 0.36, w, 0, 1.08, 0, 14); ball(head, 0.26, w, 0, 1.58, 0, 14);
     for (const s of [-1, 1]) {
-      ball(g, 0.034, coal, s * 0.09, 1.64, 0.235, 6);
-      const a = cyl(g, 0.014, 0.024, 0.55, mat("#5b4034"), s * 0.55, 1.22, 0, 5); a.rotation.z = -s * 1.05;
+      ball(head, 0.034, coal, s * 0.09, 1.64, 0.235, 6);
+      const a = cyl(s < 0 ? armL : armR, 0.014, 0.024, 0.55, mat("#5b4034"), s * 0.55, 1.22, 0, 5); a.rotation.z = -s * 1.05;
     }
-    for (let i = -2; i <= 2; i++) ball(g, 0.018, coal, i * 0.045, 1.49 + Math.abs(i) * 0.014, 0.245, 5);
-    for (const y of [0.98, 1.14]) ball(g, 0.032, coal, 0, y, 0.35, 6);
-    const nose = add(g, new T.ConeGeometry(0.04, 0.24, 7), mat("#f08a35", { emissive: "#6b3000" }), 0, 1.57, 0.36); nose.rotation.x = Math.PI / 2;
+    for (let i = -2; i <= 2; i++) ball(head, 0.018, coal, i * 0.045, 1.49 + Math.abs(i) * 0.014, 0.245, 5);
+    for (const y of [0.98, 1.14]) ball(middle, 0.032, coal, 0, y, 0.35, 6);
+    const nose = add(head, new T.ConeGeometry(0.04, 0.24, 7), mat("#f08a35", { emissive: "#6b3000" }), 0, 1.57, 0.36); nose.rotation.x = Math.PI / 2;
     const sc = mat(scarf, { emissive: scarf, emissiveIntensity: 0.25 });
-    const ring = add(g, new T.TorusGeometry(0.23, 0.06, 6, 14), sc, 0, 1.36, 0); ring.rotation.x = Math.PI / 2;
-    const tail = box(g, 0.11, 0.36, 0.04, sc, 0.14, 1.18, 0.33); tail.rotation.z = 0.15;
-    if (hat === "tophat") { cyl(g, 0.27, 0.27, 0.03, mat("#262338"), 0, 1.79, 0, 14); cyl(g, 0.17, 0.18, 0.27, mat("#262338"), 0, 1.93, 0, 14); cyl(g, 0.186, 0.186, 0.06, sc, 0, 1.84, 0, 14); }
-    else { const b = ball(g, 0.25, sc, 0, 1.69, 0, 12); b.scale.y = 0.75; ball(g, 0.07, w, 0, 1.92, 0, 8); }
+    const ring = add(wrap, new T.TorusGeometry(0.23, 0.06, 6, 14), sc, 0, 1.36, 0); ring.rotation.x = Math.PI / 2;
+    const tail = box(wrap, 0.11, 0.36, 0.04, sc, 0.14, 1.18, 0.33); tail.rotation.z = 0.15;
+    if (hat === "tophat") { cyl(cap, 0.27, 0.27, 0.03, mat("#262338"), 0, 1.79, 0, 14); cyl(cap, 0.17, 0.18, 0.27, mat("#262338"), 0, 1.93, 0, 14); cyl(cap, 0.186, 0.186, 0.06, sc, 0, 1.84, 0, 14); }
+    else { const b = ball(cap, 0.25, sc, 0, 1.69, 0, 12); b.scale.y = 0.75; ball(cap, 0.07, w, 0, 1.92, 0, 8); }
+    return { g, middle, armL, armR, wrap, head, cap };
+  }
+
+  /* A snowman that falls apart when bullied, and stays that way until the page is reloaded.
+     Every piece has a place to land: x, y, z, then how far it has turned. The bottom ball stays put. */
+  function breakable({ g, ...parts }) {
+    const plan = [                   // from: the middle of the piece while he is whole
+      { part: parts.cap, from: [0, 1.69, 0], to: [0.03, 1.02, 0.02], turn: [0.2, 0.5, -0.3], wait: 0.1, hop: 0.9 },
+      { part: parts.head, from: [0, 1.58, 0], to: [0.6, 0.33, 0.52], turn: [-0.5, 0, -Math.PI], wait: 0, hop: 0.35 },   // upside down, so the smile is a frown
+      { part: parts.wrap, from: [0, 1.36, 0], to: [-0.03, 0.17, 0.76], turn: [0.12, 0.5, 0], wait: 0.06, hop: 0.2 },
+      { part: parts.armL, from: [-0.55, 1.22, 0], to: [-0.5, 0.3, 0.72], turn: [0.25, 0, -1.3], wait: 0.04, hop: 0.5 },   // stuck in the snow
+      { part: parts.armR, from: [0.55, 1.22, 0], to: [0.88, 0.14, -0.1], turn: [0, 0.6, -0.5], wait: 0.02, hop: 0.5 },
+      { part: parts.middle, from: [0, 1.08, 0], to: [-0.86, 0.43, 0.3], turn: [-0.35, 0.3, 1.0], wait: 0.03, hop: 0.05 },
+    ];
+    for (const { part, from } of plan) {                 // turn each piece around its own middle
+      part.children.forEach(o => o.position.sub(new T.Vector3(...from))); part.position.set(...from);
+    }
+    g.children.forEach(bake); g.userData.live = true;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, SHAKE = still ? 0 : 0.45, DROP = 0.5, END = 2;
+    let time = -1;                                       // below 0: still in one piece
+    return {
+      group: g, spot: new T.Vector3(g.position.x, 0.7, g.position.z),
+      get broken() { return time >= 0; }, get falling() { return time >= 0 && time < END; },
+      bully() { if (time < 0) time = 0; },
+      update(dt) {
+        if (time < 0 || time >= END) return;
+        time = still ? END : Math.min(END, time + dt);
+        g.rotation.z = time < SHAKE ? Math.sin(time * 50) * 0.05 * time / SHAKE : 0;
+        for (const { part, from, to, turn, wait, hop } of plan) {
+          const s = Math.max(0, time - SHAKE - wait), k = Math.min(1, s / DROP), b = Math.min(1, Math.max(0, s - DROP) / 0.24);
+          const roll = 1 - (1 - Math.min(1, s / (DROP * 1.7))) ** 2;                         // keeps rolling a little after it lands
+          part.position.set(from[0] + (to[0] - from[0]) * roll, from[1] + (to[1] - from[1]) * k * k + hop * k * (1 - k) + 0.22 * b * (1 - b), from[2] + (to[2] - from[2]) * roll);
+          part.rotation.set(turn[0] * roll, turn[1] * roll, turn[2] * roll);
+        }
+      },
+    };
   }
 
   // ---------- TV with a fireplace on it ----------
@@ -265,7 +302,8 @@
     };
     const parts = Array.from({ length: 96 }, () => ({ life: Math.random() }));
     let wait = 0;
-    return (t, dt) => {
+    return Object.assign(play, { tex });
+    function play(t, dt) {
       if ((wait -= dt) > 0) return;
       const step = 1 / 20; wait = step;
       g.globalCompositeOperation = "source-over";
@@ -286,7 +324,7 @@
         g.fillStyle = q; g.beginPath(); g.ellipse(x, y, r * 0.8, r * 1.5, 0, 0, 7); g.fill();
       }
       tex.needsUpdate = true;
-    };
+    }
   }
 
   // ---------- furniture ----------
@@ -915,6 +953,7 @@
       north1: [-3.6, 2.05, -3.97, 0, 1.3, 1.1], north2: [1.62, 1.95, -3.97, 0, 0.9, 1.1],
       west1: [-4.97, 1.85, 2.3, Q, 1.3, 1.1], east1: [4.97, 1.85, 2.42, -Q, 1.1, 1.1],
       south1: [0.35, 1.85, 3.97, 2 * Q, 1.2, 1.1], south2: [1.95, 2.05, 3.97, 2 * Q, 1.2, 1.0], south3: [3.6, 2.05, 3.97, 2 * Q, 1.2, 1.0],
+      piano1: [4.88, 2.03, 6.24, 0, 0.65, 0.91], piano2: [5.74, 2.03, 6.24, 0, 0.65, 0.91],
     };
     Object.entries(slots).forEach(([key, [x, y, z, ry, mw, mh]], i) => {
       const entry = walls ? walls[key] : "";
@@ -932,8 +971,8 @@
           add(g, new T.PlaneGeometry(w * 2.3, h * 2.3), m, 0, 0, 0.004, false).renderOrder = -1;
         }
       };
-      const numbered = () => build(mw * 0.85, mh * 0.75, canvasTex(256, 200, (c, w, h) => {
-        const hue = [205, 160, 28, 345, 265, 190, 40][i];
+      const tall = mh > mw * 1.3, numbered = () => build(tall ? mw : mw * 0.85, tall ? mh : mh * 0.75, canvasTex(tall ? 200 : 256, tall ? 280 : 200, (c, w, h) => {
+        const hue = [205, 160, 28, 345, 265, 190, 40, 320, 100][i];
         c.fillStyle = `hsl(${hue},38%,72%)`; c.fillRect(0, 0, w, h);
         c.fillStyle = `hsl(${hue},30%,90%)`; c.beginPath(); c.ellipse(70, 210, 150, 70, 0, 0, 7); c.ellipse(210, 220, 120, 80, 0, 0, 7); c.fill();
         c.fillStyle = `hsl(${hue},35%,38%)`; c.font = "700 84px sans-serif"; c.textAlign = "center"; c.fillText(i + 1, w / 2, 120);
@@ -1090,9 +1129,9 @@
   // ---------- put it together ----------
   window.buildRoom = function (cfg) {
     const scene = new T.Scene();
-    scene.background = new T.Color("#0b1030");
+    scene.background = new T.Color("#0b1030"); scene.fog = new T.Fog("#3f5698", 1e4, 2e4);   // the fog is only noticeable on the open road
     const floor = shell(scene);
-    const yard = backyard(scene), { door, sign } = yard, fire = television(scene);
+    const yard = backyard(scene), { door, sign, victim } = yard, fire = television(scene);
     const elf = furniture(scene);
     const pc = desk(scene, cfg.leftMonitor), cat = catTower(scene);
     const chair = officeChair(scene);
@@ -1107,7 +1146,7 @@
       o.onAfterShadow = (r, ob, c, from, geo) => geo.setDrawRange(0, Infinity);
     };
     door.leaves.forEach(l => l.traverse(o => { if (o.isMesh && !o.material.transparent) moonOnly(o); }));
-    const house = window.buildHouse(scene, { mat, add, box, cyl, ball, canvasTex, glowTex, bake, wreath, floor, moonOnly, patio: DOOR }), { front, back } = house;
+    const house = window.buildHouse(scene, { mat, add, box, cyl, ball, canvasTex, glowTex, bake, wreath, floor, moonOnly, patio: DOOR }), { front, back } = house; house.burn(fire.tex);
     bake(scene);
 
     const hemi = new T.HemisphereLight("#ffe6cf", "#6b4442", 1); scene.add(hemi);
@@ -1129,12 +1168,15 @@
       frontPorch: ["#ffb765", 8, 6.5, 8.3, 2.1, 4.2], gate: ["#ffc98a", 6, 6.5, 12.2, 1.6, 17.05], rear: ["#ffc98a", 5, 6, -13.4, 2.1, 5.1], street: ["#ffc07a", 26, 13, 21.2, 2.5, 5.4], drive: ["#ffd09a", 15, 9, 16.2, 2.1, 12],
       bath: ["#ffe6c2", 5, 4, 6.2, 2.2, 2.6], tub: ["#ffe0b8", 5, 4, 6.2, 2.2, -0.2],
       utility: ["#fff0d8", 4.5, 4.2, 6.2, 1.75, 14.3],
+      hearth: ["#ffa868", 7.5, 7.5, 0.1, 4.5, -1.6], attic: ["#ffbf7a", 8, 8, 1.6, 5.9, 2.2],
       loft: ["#ffb068", 7, 7.5, 2.6, 5.5, 10], screen: ["#8fa4ff", 5, 6, 1.9, 4.5, 7.5],
-      wing: ["#ffc98c", 8.5, 7, 4.9, 2.2, 9.3], garage: ["#fff0d2", 10, 8.5, 9.3, 1.55, 11.3], head: ["#eef3ff", 15, 12, 0, 0, 0], small: ["#ffcf94", 5.5, 5, 3.4, 2.2, 14.5], master: ["#ffc68a", 9, 7.5, -2.9, 2.2, 12.5], ensuite: ["#ffe6c6", 5.5, 4.4, 0.2, 2.2, 14.4],
+      wing: ["#ffc98c", 8.5, 7, 4.9, 2.2, 9.3], garage: ["#fff0d2", 10, 8.5, 9.3, 1.55, 11.3], head: ["#eef3ff", 15, 12, 0, 0, 0], sight: ["#fff", 30, 20, 0, 0, 0], small: ["#ffcf94", 5.5, 5, 3.4, 2.2, 14.5], master: ["#ffc68a", 9, 7.5, -2.9, 2.2, 12.5], ensuite: ["#ffe6c6", 5.5, 4.4, 0.2, 2.2, 14.4],
     };
     const inner = { ...house.doors, side: house.gates.side, rear: house.gates.rear }, pool = Array.from({ length: 5 }, () => { const l = new T.PointLight("#fff", 0, 5); scene.add(l); return { l, name: null, k: 0 }; });
     function visible(x, z, y = 0) {                             // which lamps matter from here, most important first
-      if (y > 3.9 && x > -1.6 && x < 7.1 && z > 6.5 && z < 12.7) return ["loft", "screen", "wing"];
+      if (y > 3.9 && x > -1.6 && x < 7.1 && z > 6.5 && z < 12.7) return ["loft", "screen", ...(z < 9 ? ["attic"] : []), "wing"];
+      if (y > 3.9 && window.LOFT_PLAN.attic(x, z)) return ["hearth", "attic", ...(z > 3 ? ["loft"] : [])];
+      if (PLAN.atAttic(x, z, y)) return ["hearth", "attic", "backPorch", "hallWest"];
       if (PLAN.inUtility(x, z)) return ["utility", ...(inner.utility.open ? ["garage"] : [])];
       if (PLAN.inGarage(x, z)) return ["garage", ...(inner.utility.open ? ["utility"] : []), ...(inner.garage.open ? ["wing"] : []), "drive"];
       if (!PLAN.inHouse(x, z)) return x > 12.8 || x > 7 && z < 9 ? ["street", "drive", "frontPorch", "gate", "garage"] : z > 15 && x > -4 ? ["gate", "small", "ensuite", "drive"] : ["backPorch", "rear", "kitchen", "master", "hallWest"];
@@ -1146,9 +1188,10 @@
       if (x > -1.3 && x < 1.7 && z > 12.7) return ["ensuite", ...(inner.ensuite.open ? ["master"] : [])];
       return x > 1.7 && z > 12.7 ? ["small", ...(inner.small.open ? ["wing"] : [])] : ["master", ...(inner.ensuite.open ? ["ensuite"] : []), ...(inner.master.open ? ["wing"] : [])];
     }
-    function lamps(x, z, y, k, dt) {
-      const auto = house.car; if (auto.driving) { const n = auto.nose; LAMPS.head.splice(3, 3, n.x, n.y, n.z); for (const p of pool) if (p.name === "head") p.l.position.copy(n); }   // headlights
-      const want = [...(auto.driving ? ["head"] : []), ...visible(x, z, y)].slice(0, pool.length), first = pool.every(p => !p.name);
+    function lamps(x, z, y, k, dt, far) {
+      const auto = house.car; if (auto.driving) { const n = auto.nose; LAMPS.head.splice(3, 3, n.x, n.y, n.z); for (const p of pool) if (p.name === "head") { p.l.position.copy(n); p.l.distance = 12 + far * 14; } LAMPS.head[1] = 15 + far * 30; }   // headlights
+      for (const p of pool) if (p.name === "sight") { p.l.position.copy(house.road.lamp.p); p.l.color.copy(house.road.lamp.c); }
+      const want = far > 0.5 ? [...(auto.driving ? ["head"] : []), ...(house.road.lit ? ["sight"] : [])] : [...(auto.driving ? ["head"] : []), ...visible(x, z, y)].slice(0, pool.length), first = pool.every(p => !p.name);
       for (const p of pool) {
         const stay = want.includes(p.name); p.k = Math.max(0, Math.min(1, p.k + (stay ? dt : -dt) * 4));
         if (!stay && p.k === 0) {
@@ -1176,23 +1219,26 @@
     const nearby = (x, z) => { const list = squares.get(key2(Math.floor(x / 2), Math.floor(z / 2))); return !!list && hits(list, x, z); };
     const through = (d, x, a, b, z) => d.passable && x > a && x < b && z > PLAN.door.a + (d === front ? 0.28 : 0.34) && z < PLAN.door.b - (d === front ? 0.34 : 0.28);
     const R = 0.28;
-    let dim = 0, alarm = 0, whirl = 0;
+    let dim = 0, alarm = 0, whirl = 0, hidden = null;
+    // Hides everything but the lights, the sky, the falling snow, the car and the road
+    const keep = o => o.isLight || o.isPoints || o.userData.far || o === house.car.body || o === house.road.group;
+    function hide(o) { for (const c of o.children) { if (keep(c) || !c.visible) continue; let any = false; c.traverse(q => { any = any || keep(q); }); if (any) hide(c); else { c.visible = false; hidden.push(c); } } }
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // The alarm only recolours the lights that are already there.
     const RED = new T.Color("#ff1408"), alarmed = [hemi.color, hemi.groundColor, key.color, lamp.color, treeLight.color].map(c => [c, c.clone()]);
     return {
-      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, front, back, inner, car: house.car, inGarage: PLAN.inGarage, ground: (x, z, g = 0) => UP.ground(x, z, g) ?? PLAN.ground(x, z), inHouse: PLAN.inHouse, landing: UP.landing, wooden: PLAN.wooden, sign, picture, elf,
+      scene, floor, tree: tr, TREE, ROOM, LAND, cat, chair, door, front, back, inner, car: house.car, inGarage: PLAN.inGarage, ground: (x, z, g = 0) => UP.ground(x, z, g) ?? PLAN.ground(x, z), inHouse: PLAN.inHouse, landing: UP.landing, wooden: PLAN.wooden, sign, victim, picture, elf,
       screen: { center: new T.Vector3(2.7, 1.09, 3.7235), w: 0.658, h: 0.368 },   // the middle monitor, which faces -z
       // Everything near here that can stop the car
       solids(x, z) {
         const list = new Set([...house.walls, ...[...gates, inner.overhead].filter(d => !d.passable).map(d => d.bar)]), a = Math.floor(x / 2), b = Math.floor(z / 2);
-        for (let i = a - 2; i <= a + 2; i++) for (let j = b - 2; j <= b + 2; j++) for (const o of squares.get(key2(i, j)) || []) list.add(o); return [...list];
+        for (let i = a - 2; i <= a + 2; i++) for (let j = b - 2; j <= b + 2; j++) for (const o of squares.get(key2(i, j)) || []) list.add(o); return house.road.solids(x, z, [...list]);
       },
-      shakeTree: house.shakeTree,
+      shakeTree: house.shakeTree, ice: house.road.ice,
       offMap: (x, z) => !PLAN.walls(x, z) && LAND.empty(x, z),
       // `loose`: walking by hand, which nothing stops at the end of the ground. Click-to-walk stays on it.
       // Are you on the stairs or in the loft? Hills outside can be just as high.
-      upstairs: (x, z, g) => g > 1.05 && x > -1.6 && x < 7.1 && z > 6 && z < 12.7,
+      upstairs: (x, z, g) => g > 1.05 && x > -1.6 && x < 7.1 && z > 6 && z < 12.7 || g > 2.4 && UP.attic(x, z),
       blocked(x, z, loose, up) {
         if (up) return !UP.rects.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) || hits(UP.obstacles, x, z);
         if (hits(UP.below, x, z)) return true;
@@ -1204,7 +1250,7 @@
         if (!indoors && !doorway && !outside) return true;
         if (doorway && !outside) return false;
         if (Math.hypot(x - TREE.x, z - TREE.z) < 1.85) return true;
-        return gates.some(d => !d.passable && hits([d.bar], x, z)) || nearby(x, z);
+        return gates.some(d => !d.passable && hits([d.bar], x, z)) || nearby(x, z) || ROAD.past(z) > -2 && hits(house.road.solids(x, z, []), x, z);
       },
       setDim(v) { dim = v; },                            // 0 = normal room, 1 = darkened for the reveal
       // on: 0 to 1, how far the alarm has taken over. flash: 0 to 1, how bright the red is right now.
@@ -1212,11 +1258,19 @@
         if (!on && !alarm) return;
         alarm = on; alarmed.forEach(([c, normal]) => c.copy(normal).lerp(RED, on)); this.flash = flash;
       },
-      update(t, dt, eye) {
-        yard.update(t, dt, eye, house.car); house.update(t, dt, eye); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
+      away: ROAD.away,
+      // out: you are outdoors. slow: this device needs it simple, so it gets to see less far
+      update(t, dt, eye, out, slow) {
+        const far = eye && out ? ROAD.away(eye.z) : 0, sees = slow ? 46 : 70;
+        house.road.update(t, eye || scene.position, !!out, sees, victim.broken); scene.fog.near = far > 0.01 ? 14 / far : 1e4; scene.fog.far = far > 0.01 ? sees / far : 2e4;
+        yard.update(t, dt, eye, house.car, slow ? 0 : far);
+        // The house is out of sight by now, so it is neither drawn nor moved
+        const gone = !!eye && !!out && ROAD.past(eye.z) > 80; if (gone !== !!hidden) { if (gone) { hidden = []; hide(scene); } else { for (const o of hidden) o.visible = true; hidden = null; } }
+        if (gone) { house.car.update(dt); lamps(eye.x, eye.z, eye.y, 1, dt, far); return; }
+        house.update(t, dt, eye); fire(t, dt); pc(t); cat.update(t, dt); if (elf) elf.update(t); chair.update(dt); moving.forEach(play => play(t));
         const k = 1 - dim * 0.72;
         hemi.intensity = 0.95 * k; key.intensity = 0.9 * k; lamp.intensity = 7 * k; treeLight.intensity = 5.5 * k; moon.intensity = 1.25 * k;
-        const ex = eye ? eye.x : 0; lamps(ex, eye ? eye.z : 0, eye ? eye.y : 0, k, dt);
+        const ex = eye ? eye.x : 0; lamps(ex, eye ? eye.z : 0, eye ? eye.y : 0, k, dt, far);
         if (alarm) {
           const f = this.flash;
           hemi.intensity *= 1 + alarm * (f * 2.6 - 0.65); key.intensity *= 1 - alarm * 0.8; lamp.intensity *= 1 + alarm * (f * 2 - 0.7); treeLight.intensity *= 1 + alarm * (f - 0.7);

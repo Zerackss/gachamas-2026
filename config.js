@@ -50,6 +50,8 @@ window.GAME_CONFIG = {
     south1: null,   // between the desk and the hall
     south2: "assets/walls/portrait6.webp",
     south3: "assets/walls/portrait7.webp",
+    piano1: "assets/walls/piano1.webp",      // above the piano, left. Upright, 5 wide by 7 high
+    piano2: "assets/walls/piano2.webp",      // above the piano, right
   },
 
   /* ---- Left (upright) monitor on the desk ----

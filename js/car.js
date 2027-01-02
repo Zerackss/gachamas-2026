@@ -136,11 +136,19 @@
 
       const face = panel(car, 0.5615, 0.787, 0, 0.296); box(face, 0.335, 0.168, 0.008, ink, 0, 0, 0, false);   // black glass, level with the shell around it
       const shown = (p, w, hh, px, py, draw, z) => { const m = new T.MeshBasicMaterial({ map: canvasTex(px, py, draw) }); m.userData.draw = (...a) => { draw(m.map.image.getContext("2d"), px, py, ...a); m.map.needsUpdate = true; }; m.userData.live = true; const o = add(p, new T.PlaneGeometry(w, hh), m, 0, 0, z, false); o.userData.live = true; return m; };
-      const main = shown(face, 0.305, 0.142, 860, 400, (g, w, hh, bumps = -1) => {
+      const main = shown(face, 0.305, 0.142, 860, 400, (g, w, hh, bumps = -1, me = { x: 11, z: 12, h: 0 }) => {
         g.textAlign = "left"; g.fillStyle = "#0d1526"; g.fillRect(0, 0, w, hh); g.save(); g.beginPath(); g.roundRect(330, 18, w - 348, hh - 36, 22); g.clip(); g.fillStyle = "#1d2c4a"; g.fillRect(330, 0, w, hh);
-        for (let i = 0; i < 46; i++) { const x = 345 + h.speck(i) * 500, y = 20 + h.speck(i + 60) * 360; g.fillStyle = "#2c5a4b"; g.beginPath(); g.moveTo(x, y - 15); g.lineTo(x + 10, y + 8); g.lineTo(x - 10, y + 8); g.fill(); }
-        g.lineCap = g.lineJoin = "round"; for (const [c, l] of [["#31456d", 30], ["#6f86b5", 22]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(640, -20); g.bezierCurveTo(560, 120, 760, 230, 650, 430); g.moveTo(655, 215); g.lineTo(480, 215); g.stroke(); } g.strokeStyle = "#ffcf7a"; g.lineWidth = 9; g.beginPath(); g.moveTo(480, 215); g.lineTo(668, 215); g.quadraticCurveTo(700, 290, 655, 400); g.stroke();
-        g.fillStyle = "#e9eefb"; g.beginPath(); g.moveTo(480, 180); g.lineTo(512, 205); g.lineTo(512, 245); g.lineTo(448, 245); g.lineTo(448, 205); g.fill(); g.fillStyle = "#d0342f"; g.fillRect(472, 220, 16, 25); g.restore();
+        // The map is real: you in the middle, the way you are going is up, and the road comes from the same sums as the one outside
+        const ROAD = window.ROAD_PLAN, S = 1.15, cx = 595, cy = 250, c = Math.cos(me.h), s = Math.sin(me.h), far = d => { const mi = d / 1609.34; return mi < 0.095 ? `${Math.round(d * 3.281 / 50) * 50} ft` : `${mi.toFixed(mi < 9.95 ? 1 : 0)} mi`; };
+        const spot = (x, z) => [cx + ((x - me.x) * s + (z - me.z) * c) * S, cy - ((x - me.x) * c - (z - me.z) * s) * S];
+        g.lineCap = g.lineJoin = "round"; const way = () => { g.beginPath(); for (let i = -42; i <= 42; i++) { const z = (Math.round(me.z / 8) + i) * 8; g.lineTo(...spot(ROAD.at(z), z)); } const y = ROAD.at(11); g.moveTo(...spot(y, 11)); g.lineTo(...spot(13, 11)); };
+        for (const [col, l] of [["#31456d", 26], ["#8fa6d6", 17]]) { g.strokeStyle = col; g.lineWidth = l; way(); g.stroke(); }
+        { const [x, y] = spot(7, 8); g.fillStyle = "#e9eefb"; g.beginPath(); g.moveTo(x, y - 34); g.lineTo(x + 30, y - 9); g.lineTo(x + 30, y + 26); g.lineTo(x - 30, y + 26); g.lineTo(x - 30, y - 9); g.fill(); g.fillStyle = "#d0342f"; g.fillRect(x - 8, y + 4, 16, 22); }
+        const next = ROAD.next(me.z, s > 0 ? -1 : 1), here = ROAD.near(me.z);
+        for (const q of [next, here]) if (q) { const [x, y] = spot(ROAD.at(q.z) + (q.kind === 1 ? 0 : q.side * 16), q.z); g.fillStyle = "#ffcf7a"; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); }
+        g.fillStyle = "#58d98a"; g.strokeStyle = "#0d1526"; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, cy - 24); g.lineTo(cx + 18, cy + 18); g.lineTo(cx, cy + 9); g.lineTo(cx - 18, cy + 18); g.closePath(); g.stroke(); g.fill();
+        g.fillStyle = "rgba(13,21,38,.86)"; g.fillRect(330, 18, w - 348, 66); g.fillRect(330, hh - 66, w - 348, 48); g.textAlign = "left"; g.font = "700 34px sans-serif"; g.fillStyle = "#ffcf7a"; g.fillText(next.name, 352, 63); g.textAlign = "right"; g.fillText(far(next.d), w - 40, 63);
+        const off = Math.hypot(me.x - 11, me.z - 12); g.font = "600 27px sans-serif"; g.fillStyle = "#c9d5f2"; g.fillText(off < 60 ? "You are home" : far(off), w - 40, hh - 33); g.textAlign = "left"; if (off >= 60) g.fillText("Home", 352, hh - 33); g.restore();
         g.fillStyle = "#f2f5fd"; g.font = "700 62px sans-serif"; g.fillText("82%", 30, 92); g.font = "600 27px sans-serif"; g.fillStyle = bumps > 0 ? "#ffcf7a" : "#7fe0a0"; g.fillText(bumps < 0 ? "Charging" : bumps ? `Bumps today: ${bumps}` : "Ready to go", 32, 130); g.fillStyle = "#26344f"; g.beginPath(); g.roundRect(30, 152, 270, 22, 11); g.fill(); g.fillStyle = "#58d98a"; g.beginPath(); g.roundRect(30, 152, 221, 22, 11); g.fill();
         g.fillStyle = "#18233c"; g.beginPath(); g.roundRect(22, 206, 286, 172, 20); g.fill(); g.fillStyle = "#c4303c"; g.beginPath(); g.roundRect(38, 222, 74, 74, 12); g.fill(); g.fillStyle = "#fff"; g.font = "44px sans-serif"; g.fillText("♪", 60, 275); g.font = "600 26px sans-serif"; g.fillText("Silent Night", 126, 252); g.fillStyle = "#93a2c4"; g.font = "22px sans-serif"; g.fillText("Winter radio", 126, 284); g.fillStyle = "#33425f"; g.fillRect(40, 322, 250, 6); g.fillStyle = "#fff"; g.fillRect(40, 322, 96, 6); g.fillStyle = "#e9eefb"; for (const [x, s] of [[110, -1], [216, 1]]) { g.beginPath(); g.moveTo(x, 346); g.lineTo(x + s * 18, 356); g.lineTo(x, 366); g.fill(); } g.fillRect(156, 345, 7, 22); g.fillRect(169, 345, 7, 22);
       }, 0.0052);
@@ -168,9 +176,9 @@
 
       // Instruments behind the steering wheel, under their own little hood
       const c = panel(car, 0.604, 0.8, -0.37, 0.24); box(c, 0.29, 0.105, 0.03, ink, 0, 0, -0.008, false); const hood = box(c, 0.33, 0.014, 0.075, coal, 0, 0.063, 0.012, false); hood.rotation.x = 0.1; for (const k of [-1, 1]) { const q = box(c, 0.014, 0.12, 0.06, coal, k * 0.155, 0.006, 0.004, false); q.rotation.z = k * 0.12; }
-      const dials = shown(c, 0.262, 0.088, 620, 208, (g, w, hh, kmh = 0, gear = "P") => {
-        g.fillStyle = "#0a101d"; g.fillRect(0, 0, w, hh); g.textAlign = "center"; g.fillStyle = "#f4f6ff"; g.font = "700 118px sans-serif"; g.fillText(kmh, w / 2, 132); g.font = "600 26px sans-serif"; g.fillStyle = "#8f9dbd"; g.fillText("km/h", w / 2, 172);
-        for (const [x, c1, k, t] of [[110, "#58d98a", 0.82, "412 km"], [w - 110, "#ffcf7a", 0, gear]]) { g.lineWidth = 13; g.lineCap = "round"; g.strokeStyle = "#22304d"; g.beginPath(); g.arc(x, 112, 72, 2.5, 6.9); g.stroke(); if (k) { g.strokeStyle = c1; g.beginPath(); g.arc(x, 112, 72, 2.5, 2.5 + 4.4 * k); g.stroke(); } g.fillStyle = c1; g.font = `700 ${k ? 30 : 62}px sans-serif`; g.fillText(t, x, k ? 122 : 134); }
+      const dials = shown(c, 0.262, 0.088, 620, 208, (g, w, hh, mph = 0, gear = "P") => {
+        g.fillStyle = "#0a101d"; g.fillRect(0, 0, w, hh); g.textAlign = "center"; g.fillStyle = "#f4f6ff"; g.font = "700 118px sans-serif"; g.fillText(mph, w / 2, 132); g.font = "600 26px sans-serif"; g.fillStyle = "#8f9dbd"; g.fillText("mph", w / 2, 172);
+        for (const [x, c1, k, t] of [[110, "#58d98a", 0.82, "256 mi"], [w - 110, "#ffcf7a", 0, gear]]) { g.lineWidth = 13; g.lineCap = "round"; g.strokeStyle = "#22304d"; g.beginPath(); g.arc(x, 112, 72, 2.5, 6.9); g.stroke(); if (k) { g.strokeStyle = c1; g.beginPath(); g.arc(x, 112, 72, 2.5, 2.5 + 4.4 * k); g.stroke(); } g.fillStyle = c1; g.font = `700 ${k ? 30 : 62}px sans-serif`; g.fillText(t, x, k ? 122 : 134); }
       }, 0.0085);
       return [main, dials];
     }
@@ -191,7 +199,7 @@
     const world = (x, y, z) => car.localToWorld(new T.Vector3(x, y, z)), flat = ({ x, z }) => ({ x, z }), ease = k => k * k * (3 - 2 * k), p = new T.Vector3(), R = 0.28, home = world(0, 0, 0), shift = home.clone().sub(car.position);
     const along = d => [HINGE.x - Math.cos(SWING) * d, HINGE.z - Math.sin(SWING) * d], posts = [0.1, 0.3, 0.5, 0.7, 0.9, 1].map(along), local = (x, z) => car.worldToLocal(p.set(x, car.position.y, z));
     const hit = (x, z) => { const q = local(x, z); return posts.some(([a, b]) => Math.hypot(a - q.x, b - q.z) < R + 0.07); }, inBody = (x, z) => { const q = local(x, z); return Math.abs(q.x) < 2.2 + R && Math.abs(q.z) < 0.9 + R; };
-    let open = false, swing = 0, awake = false, glow = 0.1, settle = 0, moved = false, said = "", told = ""; for (const m of screens) m.color.setScalar(glow);
+    let open = false, swing = 0, awake = false, glow = 0.1, settle = 0, moved = false, said = "", told = "", drawn = 0; for (const m of screens) m.color.setScalar(glow);
     return {
       group: door, body: car, home, shift, driving: false, speed: 0, cable: null,
       get eye() { return world(-0.2, 1.12, -0.37); }, get doorway() { return world(0.06, 1.14, -1.0); }, get seat() { return world(-0.2, 0.6, -0.5); }, get stand() { return flat(world(-0.25, 0, -1.62)); }, get nose() { return world(5.4, 0.42, 0); },
@@ -204,7 +212,8 @@
       roll(d, steer) { for (const { stay, turn, front } of turning) { turn.rotation.z -= d / 0.345; if (front) stay.rotation.y = steer; } rim3.rotation.z = steer * 2.6; },
       // While it drives it has a soft patch of shadow under it. The real one is drawn again when it stands still
       moves(on) { if (on === moved) return; moved = on; under.visible = on; for (const o of shady) o.castShadow = !on; settle = 0.15; },
-      show(kmh, gear, bumps) { const a = kmh + gear, b = String(bumps); if (a !== said) { said = a; screens[1].userData.draw(kmh, gear); } if (b !== told) { told = b; screens[0].userData.draw(bumps); } },
+      // me: where the car is, for the map. That is drawn again at most twice a second, and only when you have moved
+      show(mph, gear, bumps, me) { const a = mph + gear, now = performance.now(); if (a !== said) { said = a; screens[1].userData.draw(mph, gear); } const b = me ? [bumps, Math.round(me.x / 3), Math.round(me.z / 3), Math.round(me.h * 12)].join() : String(bumps); if (b !== told && (!me || now - drawn > 500)) { told = b; drawn = now; screens[0].userData.draw(bumps, me); } },
       update(dt) {
         settle = Math.max(0, settle - dt); paint.roughness = this.driving ? 0.65 : 0.3; swing = Math.max(0, Math.min(1, swing + (open ? dt : -dt) / 0.9)); door.rotation.y = -SWING * ease(swing);
         const want = awake ? 1.15 : 0.1; if (Math.abs(want - glow) > 0.002) { glow += (want - glow) * Math.min(1, dt * 3.5); for (const m of screens) m.color.setScalar(glow); }

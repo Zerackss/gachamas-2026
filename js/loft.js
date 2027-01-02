@@ -4,16 +4,20 @@
   // Stairs: from z0 up along the front wall to a corner landing, then back along the end wall to the loft.
   const ST = { x0: 3.5, x1: 6, x2: 7, z0: 10.55, z1: 11.6, z2: 12.6, mid: 1.26, top: 3 };
   const LOFT = { x0: -1.5, x1: 5.4, z0: 6.6, z1: 12.6, edge: 11.5, shaft: 10.85 };
+  const DOOR = { a: -1.44, b: -0.64, h: 2.05 };          // beside the curtains, to the attic. See attic.js
   window.LOFT_PLAN = {
+    door: DOOR, attic: (x, z) => x > -3.9 && x < 5.9 && z > -4.2 && z <= LOFT.z0,
     // Height of the stairs or loft at a spot, or null. `g` is how high you are now: you can also be underneath
     ground(x, z, g) {
       if (x > ST.x1 && x < 7.1 && z > ST.z0 && z < 12.7) return z < ST.z1 ? ST.mid * (z - ST.z0) / (ST.z1 - ST.z0) : ST.mid;
       if (g > 1.05 && x > ST.x0 && x <= ST.x1 && z > ST.z1 - 0.1 && z < 12.7) return ST.mid + (ST.top - ST.mid) * (ST.x1 - x) / (ST.x1 - ST.x0);
+      if (g > 2 && this.attic(x, z)) return ST.top + 0.5 * Math.max(0, Math.min(1, (4.9 - z) / 0.6));   // two steps up over the living room
       return g > 2 && x > LOFT.x0 && x < LOFT.x1 && z > LOFT.z0 && z < LOFT.z1 ? ST.top : null;
     },
     landing: (x, z) => x > 6.25 && x < 6.75 && z > ST.z1 && z < 12.4,
-    rects: [[-1.2, 6.9, 3.3, 12.3], [3.2, 6.9, 5.1, 11.2], [3.2, 11.88, 6.4, 12.34], [6.28, 10.2, 6.72, 12.34]],     // where you can be once you are up
-    obstacles: [[0.3, 8.75, 3.5, 9.7], [0.3, 10.2, 3.5, 11.12], [-1.5, 8.7, -0.86, 11], [-1.5, 12.18, -0.1, 12.6], [-0.75, 6.6, 4.55, 7.06], [-1.25, 7.35, -0.45, 8.15], [4.45, 7.5, 5.2, 8.25]],
+    rects: [[-1.2, 6.9, 3.3, 12.3], [3.2, 6.9, 5.1, 11.2], [3.2, 11.88, 6.4, 12.34], [6.28, 10.2, 6.72, 12.34], [-1.14, 6.1, -0.94, 7], [-2.5, 4.4, 4.5, 6.2], [-2.5, -3.75, 4.5, 4.5]],     // where you can be once you are up
+    obstacles: [[0.3, 8.75, 3.5, 9.7], [0.3, 10.2, 3.5, 11.12], [-1.5, 8.7, -0.86, 11], [-1.5, 12.18, -0.1, 12.6], [-0.58, 6.6, 4.55, 7.06], [4.45, 7.5, 5.2, 8.25],
+      [-2.6, -2.5, -1.3, -0.7], [0.65, -3, 1.5, -0.2], [-1.58, 0.07, -0.82, 0.83], [4.1, -3.8, 5.8, 0], [4.05, 0.5, 5, 1.7], [2.6, -3.7, 3.4, -2.9], [0.8, -3.7, 1.2, -3.1], [2.1, 2.4, 2.9, 3.2], [2.9, 5.5, 5, 6.5], [0.5, 6.1, 2.7, 6.5]],   // and the attic
     below: [[4.62, 11.6, 6, 12.6], [5.94, 10.5, 5.97, 11.6]],   // under the stairs, and their railing
   };
 
@@ -57,12 +61,12 @@
       guard(ST.x0 + 0.04, LOFT.edge - 0.02, LOFT.x1 - 0.02, LOFT.edge - 0.02); guard(LOFT.x1 - 0.02, LOFT.shaft, LOFT.x1 - 0.02, LOFT.edge); box(g, 0.085, 1, 0.085, white, LOFT.x1 - 0.02, top + 0.5, LOFT.edge - 0.02); box(g, 0.12, 0.05, 0.12, wood, LOFT.x1 - 0.02, top + 1.02, LOFT.edge - 0.02);
 
       // Walls that follow the slope of the roof
-      const gable = (z, x0, x1, y0, m) => { const s = new T.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, roofAt(x1) + 0.1); if (x0 < PITCH.mid && x1 > PITCH.mid) s.lineTo(PITCH.mid, roofAt(PITCH.mid) + 0.1); s.lineTo(x0, roofAt(x0) + 0.1); s.closePath(); add(g, new T.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m, 0, 0, z - 0.03); };
-      gable(LOFT.z0 - 0.03, LOFT.x0, LOFT.x1, top - 0.05, plum); gable(LOFT.z1 + 0.02, LOFT.x0, ST.x0, top - 0.05, plum); gable(LOFT.z1 + 0.02, ST.x0, 7.02, 2.69, sand); gable(LOFT.shaft - 0.03, LOFT.x1, 7.02, 2.72, sand);
+      const gable = (z, x0, x1, y0, m, door) => { const s = new T.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, roofAt(x1) + 0.1); if (x0 < PITCH.mid && x1 > PITCH.mid) s.lineTo(PITCH.mid, roofAt(PITCH.mid) + 0.1); s.lineTo(x0, roofAt(x0) + 0.1); s.closePath(); if (door) { const o = new T.Path(); o.moveTo(door.a, top); o.lineTo(door.a, top + door.h); o.lineTo(door.b, top + door.h); o.lineTo(door.b, top); o.closePath(); s.holes.push(o); } add(g, new T.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m, 0, 0, z - 0.03); };
+      gable(LOFT.z0 - 0.03, LOFT.x0, LOFT.x1, top - 0.05, plum, DOOR); for (const x of [DOOR.a - 0.02, DOOR.b + 0.02]) box(g, 0.07, DOOR.h + 0.1, 0.06, white, x, top + DOOR.h / 2 + 0.05, LOFT.z0 + 0.01); box(g, DOOR.b - DOOR.a + 0.11, 0.09, 0.07, white, (DOOR.a + DOOR.b) / 2, top + DOOR.h + 0.06, LOFT.z0 + 0.01); gable(LOFT.z1 + 0.02, LOFT.x0, ST.x0, top - 0.05, plum); gable(LOFT.z1 + 0.02, ST.x0, 7.02, 2.69, sand); gable(LOFT.shaft - 0.03, LOFT.x1, 7.02, 2.72, sand);
       const side = (x, z0, z1, y0, m) => box(g, 0.06, roofAt(x) + 0.1 - y0, z1 - z0, m, x, (roofAt(x) + 0.1 + y0) / 2, (z0 + z1) / 2);
       side(LOFT.x0 - 0.03, LOFT.z0, LOFT.z1, top - 0.05, plum); side(LOFT.x1 + 0.03, LOFT.z0, LOFT.shaft, top - 0.05, plum); side(7.02, LOFT.shaft, LOFT.z1, 2.69, sand);
       // Skirting
-      for (const [x, z, w, d] of [[1.95, LOFT.z0 + 0.03, 6.9, 0.05], [1, LOFT.z1 - 0.03, 5, 0.05], [LOFT.x0 + 0.03, 9.6, 0.05, 6], [LOFT.x1 - 0.03, 8.7, 0.05, 4.2]]) box(g, w, 0.12, d, dark, x, top + 0.06, z);
+      for (const [x, z, w, d] of [[2.42, LOFT.z0 + 0.03, 5.96, 0.05], [1, LOFT.z1 - 0.03, 5, 0.05], [LOFT.x0 + 0.03, 9.6, 0.05, 6], [LOFT.x1 - 0.03, 8.7, 0.05, 4.2]]) box(g, w, 0.12, d, dark, x, top + 0.06, z);
 
       // Sloping ceiling in midnight blue, full of stars, with beams across
       const zc = (LOFT.z0 + LOFT.z1) / 2, len = LOFT.z1 - LOFT.z0 + 0.1;
@@ -83,7 +87,7 @@
       const pic = add(g, new T.PlaneGeometry(w, hh), new T.MeshBasicMaterial({ map: tex, color: new T.Color(1.1, 1.1, 1.1) }), x, y, z + 0.03, false); pic.userData.live = true;
       // Curtains either side, a valance with lights, speakers and a low cabinet
       for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) cyl(g, 0.055, 0.07, 2.62, i % 2 ? red : red2, x + s * (w / 2 + 0.14 + i * 0.095), top + 1.36, z + 0.1 + (i % 2) * 0.025, 7); box(g, 0.3, 0.05, 0.14, brass, x + s * (w / 2 + 0.4), top + 1.1, z + 0.13); }
-      for (let i = 0; i < 24; i++) cyl(g, 0.09, 0.07, 0.3, i % 2 ? red2 : red, x - 2.35 + i * 0.2043, top + 2.75, z + 0.14, 6); box(g, 4.95, 0.07, 0.24, brass, x, top + 2.93, z + 0.12);
+      for (let i = 0; i < 24; i++) cyl(g, 0.09, 0.07, 0.3, i % 2 ? red2 : red, x - 2.35 + i * 0.2043, top + 2.75, z + 0.14, 6); box(g, 4.53, 0.07, 0.24, brass, x - 0.21, top + 2.93, z + 0.12);   // shorter on the right, where the roof comes down
       for (const s of [-1, 1]) { const sx = x + s * 1.5; box(g, 0.26, 0.5, 0.26, black, sx, top + 0.3, z + 0.22); cyl(g, 0.085, 0.085, 0.02, steel, sx, top + 0.22, z + 0.355, 14).rotation.x = Math.PI / 2; cyl(g, 0.045, 0.045, 0.02, steel, sx, top + 0.42, z + 0.355, 12).rotation.x = Math.PI / 2; }
       box(g, 2.3, 0.3, 0.36, dark, x, top + 0.19, z + 0.2); for (let i = 0; i < 3; i++) box(g, 0.68, 0.2, 0.02, wood, x - 0.74 + i * 0.74, top + 0.19, z + 0.39); box(g, 1.1, 0.07, 0.1, black, x, top + 0.38, z + 0.26); box(g, 0.34, 0.05, 0.22, mat("#2f2c3a"), x - 0.85, top + 0.37, z + 0.22); box(g, 0.02, 0.01, 0.01, bright("#7fe3ff", 2), x - 0.72, top + 0.375, z + 0.335);
 
@@ -125,8 +129,8 @@
       const s = new T.Group(); g.add(s); s.position.set(1.9, top + 0.2, 10.72); s.rotation.y = Math.PI; const teal = mat("#2f5f66"), teal2 = mat("#3a7079");
       box(s, 2.9, 0.28, 0.8, teal, 0, 0.2, 0); box(s, 2.9, 0.62, 0.2, teal, 0, 0.56, -0.33); for (const k of [-1, 1]) box(s, 0.2, 0.46, 0.84, teal, k * 1.4, 0.36, 0); for (let i = 0; i < 3; i++) { box(s, 0.84, 0.15, 0.62, teal2, -0.87 + i * 0.87, 0.41, 0.08); const b = box(s, 0.82, 0.42, 0.14, teal2, -0.87 + i * 0.87, 0.68, -0.19); b.rotation.x = -0.14; }
       for (const [x, k, r] of [[-1.12, "#e0a03c", 0.3], [1.1, "#b3343f", -0.3], [0.1, "#e8dcc6", 0.1]]) { const p = box(s, 0.34, 0.34, 0.11, mat(k), x, 0.66, 0); p.rotation.set(-0.3, r, 0.05); } box(s, 0.56, 0.04, 0.7, mat("#c9b48f"), -0.5, 0.5, 0.12); box(s, 0.56, 0.3, 0.03, mat("#c9b48f"), -0.5, 0.36, 0.43);
-      // Bean bags at the front
-      for (const [x, z, k, k2, r] of [[-0.85, 7.75, "#3f6f9a", "#4f83b0", 0.5], [4.83, 7.88, "#c98b43", "#dba058", -0.5]]) { const b = ball(g, 0.4, mat(k), x, top + 0.24, z, 12); b.scale.set(1, 0.62, 1); const c = ball(g, 0.3, mat(k2), x - Math.sin(r) * 0.14, top + 0.44, z + 0.16, 12); c.scale.set(1.05, 0.85, 0.7); }
+      // A bean bag at the front. The other one is in the attic
+      for (const [x, z, k, k2, r] of [[4.83, 7.88, "#c98b43", "#dba058", -0.5]]) { const b = ball(g, 0.4, mat(k), x, top + 0.24, z, 12); b.scale.set(1, 0.62, 1); const c = ball(g, 0.3, mat(k2), x - Math.sin(r) * 0.14, top + 0.44, z + 0.16, 12); c.scale.set(1.05, 0.85, 0.7); }
     }
 
     // ---------- snacks, lamps, posters, projector ----------
